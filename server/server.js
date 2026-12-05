@@ -277,7 +277,12 @@ app.get('/api/admin/results/:id', requireAdmin, (req, res) => {
   if (!record) {
     return res.status(404).json({ error: 'Không tìm thấy bài làm này!' });
   }
-  res.json(record);
+  const student = record.cccd ? studentsMap[String(record.cccd).trim()] : null;
+  res.json({
+    ...record,
+    dob: record.dob || student?.dob || '',
+    photo: student?.photo || null
+  });
 });
 
 // DELETE /api/admin/results/:id - Delete a specific exam submission (Admin only)
@@ -467,7 +472,7 @@ app.post('/api/exam/generate', (req, res) => {
 
 // POST /api/exam/submit
 app.post('/api/exam/submit', (req, res) => {
-  const { rank = 'B', answers = {}, questionIds = [], sbd, cccd, studentName, course } = req.body;
+  const { rank = 'B', answers = {}, questionIds = [], sbd, cccd, studentName, course, dob, startedAt } = req.body;
   const config = EXAM_CONFIGS[rank] || EXAM_CONFIGS['B'];
 
   let correctCount = 0;
@@ -520,12 +525,20 @@ app.post('/api/exam/submit', (req, res) => {
   const passed = correctCount >= config.passScore && !failedDueToCritical;
 
   const studentFromMap = cccd ? studentsMap[String(cccd).trim()] : null;
+  const cleanCccd = cccd || studentFromMap?.cccd || '';
+  const prevAttempts = cleanCccd
+    ? examHistory.filter(r => r.cccd === cleanCccd).length
+    : 0;
+
   const record = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    startedAt: startedAt || new Date().toISOString(),
     submittedAt: new Date().toISOString(),
-    cccd: cccd || studentFromMap?.cccd || '',
+    attemptNumber: prevAttempts + 1,
+    cccd: cleanCccd,
     studentName: studentName || studentFromMap?.name || `THÍ SINH SỐ ${sbd || 2}`,
-    course: course || studentFromMap?.course || 'TỰ LUYỆN LÝ THUYẾT',
+    dob: dob || studentFromMap?.dob || '',
+    course: course || studentFromMap?.course || 'THI KẾT THÚC MÔN LÝ THUYẾT',
     sbd: sbd || studentFromMap?.sbd || 2,
     rank,
     totalQuestions: questionIds.length,

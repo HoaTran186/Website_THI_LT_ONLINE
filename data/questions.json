@@ -2720,7 +2720,7 @@
     "options": [
       "Xe cứu hộ giao thông đường bộ phải có dấu hiệu nhận diện, niêm yết thông tin trên xe, gắn thiết bị giám sát hành trình và thiết bị ghi nhận hình ảnh người lái xe.",
       "Phải tuân thủ quy định của pháp luật về khối lượng hàng hóa chuyên chở của xe cứu hộ và khối lượng của xe được cứu hộ ghi trên Chứng nhận kiểm định an toàn kỹ thuật và bảo vệ môi trường.",
-      "Cả hai ý trên. NĂNG PHÒNG CHÁY, CHỮA CHÁY VÀ CỨU HỘ, CỨU NẠN"
+      "Cả hai ý trên."
     ],
     "correct_option": 3,
     "is_critical": false,
@@ -5460,7 +5460,7 @@
     "id": 362,
     "chapter": 5,
     "chapter_name": "Báo hiệu đường bộ",
-    "question": "Biển nào báo hiệu hạn chế tốc độ của phương tiện không vượt quá trị số ghi trên biển? 1                         2",
+    "question": "Biển nào báo hiệu hạn chế tốc độ của phương tiện không vượt quá trị số ghi trên biển?",
     "image": "images/cau_362.webp",
     "options": [
       "Biển 1.",

@@ -15,6 +15,7 @@ export default function App() {
   const [sbd, setSbd] = useState('2');
   const [rank, setRank] = useState('B');
   const [candidateInfo, setCandidateInfo] = useState(null);
+  const [examStartedAt, setExamStartedAt] = useState(null);
   const [examData, setExamData] = useState(null);
   const [examState, setExamState] = useState('login'); // 'login' | 'taking' | 'result' | 'review'
   const [examResult, setExamResult] = useState(null);
@@ -100,6 +101,7 @@ export default function App() {
     setSbd(chosenSbd);
     setRank(chosenRank);
     setCandidateInfo(info);
+    setExamStartedAt(new Date().toISOString());
     setLoading(true);
 
     // Automatically enter fullscreen when starting the exam (per user requirement)
@@ -136,7 +138,9 @@ export default function App() {
           rank,
           cccd: candidateInfo?.cccd || '',
           studentName: candidateInfo?.name || '',
+          dob: candidateInfo?.dob || '',
           course: candidateInfo?.course || '',
+          startedAt: examStartedAt || new Date().toISOString(),
           answers,
           questionIds
         })

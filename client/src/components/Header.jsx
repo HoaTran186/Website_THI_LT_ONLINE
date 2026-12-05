@@ -1,5 +1,5 @@
 import React from 'react';
-import { Monitor, BookOpen, AlertTriangle, HelpCircle, Maximize2, Minimize2, KeyRound } from 'lucide-react';
+import { Monitor, BookOpen, AlertTriangle, HelpCircle, Maximize2, Minimize2 } from 'lucide-react';
 
 export default function Header({ 
   currentTab, 
@@ -41,28 +41,6 @@ export default function Header({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          {/* Current Candidate Tag */}
-          <div 
-            onClick={onOpenLogin}
-            title="Nhấn để đổi Số Báo Danh (SBD)"
-            style={{
-              background: '#ffde59',
-              color: '#002244',
-              padding: '6px 12px',
-              borderRadius: '4px',
-              fontWeight: 900,
-              fontSize: '13px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              cursor: 'pointer',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.2)'
-            }}
-          >
-            <KeyRound size={15} />
-            <span>SBD: {sbd || 2} - Hạng {rank}</span>
-          </div>
-
           {/* Fullscreen toggle button */}
           <button 
             onClick={toggleFullscreen} 

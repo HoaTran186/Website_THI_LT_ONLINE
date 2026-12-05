@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Upload, Users, Trash2, Search, CheckCircle, AlertCircle,
-  FileText, User, ClipboardList, Eye, LogOut, ShieldCheck, XCircle
+  FileText, User, ClipboardList, Eye, LogOut, ShieldCheck, XCircle, Printer
 } from 'lucide-react';
 import { parseBC1Xml } from '../utils/bc1Parser';
+import { exportExamReportPdf } from '../utils/exportExamPdf';
 import ExamReview from './ExamReview';
 
 export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModal }) {
@@ -147,6 +148,17 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
     }
   };
 
+  const handleExportPdf = async (id) => {
+    try {
+      const res = await fetch(`/api/admin/results/${encodeURIComponent(id)}`, { headers: authHeaders });
+      if (!res.ok) return;
+      const fullRecord = await res.json();
+      exportExamReportPdf(fullRecord);
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Không thể tải dữ liệu để xuất PDF!' });
+    }
+  };
+
   const handleDeleteResult = async (id) => {
     if (!window.confirm('Xóa lịch sử bài làm này?')) return;
     await fetch(`/api/admin/results/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeaders });
@@ -206,22 +218,44 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
           <span>
             📋 ĐANG XEM BÀI LÀM CỦA: {reviewRecord.studentName} — CCCD: {reviewRecord.cccd || '-'} — Nộp lúc: {formatDateTime(reviewRecord.submittedAt)}
           </span>
-          <button
-            type="button"
-            onClick={() => setReviewRecord(null)}
-            style={{
-              background: '#334155',
-              color: '#fff',
-              border: '1px solid #64748b',
-              borderRadius: '4px',
-              padding: '4px 12px',
-              fontSize: '12.5px',
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}
-          >
-            ← Quay lại Quản lý Bài làm
-          </button>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => exportExamReportPdf(reviewRecord)}
+              style={{
+                background: '#16a34a',
+                color: '#fff',
+                border: 'none',
+                borderRadius: '4px',
+                padding: '4px 12px',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px'
+              }}
+            >
+              <Printer size={14} />
+              <span>Xuất Biên bản PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setReviewRecord(null)}
+              style={{
+                background: '#334155',
+                color: '#fff',
+                border: '1px solid #64748b',
+                borderRadius: '4px',
+                padding: '4px 12px',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              ← Quay lại Quản lý Bài làm
+            </button>
+          </div>
         </div>
         <ExamReview
           result={reviewRecord}
@@ -754,6 +788,19 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                           >
                             <Eye size={13} />
                             <span>Xem bài</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleExportPdf(r.id)}
+                            style={{
+                              background: '#16a34a', color: '#ffffff', border: 'none',
+                              borderRadius: '4px', padding: '5px 10px', fontSize: '12px', fontWeight: 700,
+                              display: 'flex', alignItems: 'center', gap: '4px'
+                            }}
+                            title="Xuất Biên bản sát hạch lý thuyết (PDF / In A4)"
+                          >
+                            <Printer size={13} />
+                            <span>Xuất PDF</span>
                           </button>
                           <button
                             type="button"
