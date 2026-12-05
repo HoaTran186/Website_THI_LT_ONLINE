@@ -21,8 +21,17 @@ export default function App() {
   const [lightboxImage, setLightboxImage] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [isAdminRoute, setIsAdminRoute] = useState(() => window.location.pathname.toLowerCase().startsWith('/admin'));
   const [adminToken, setAdminToken] = useState(() => sessionStorage.getItem('admin_token') || '');
-  const [showAdminLogin, setShowAdminLogin] = useState(false);
+
+  // Track browser navigation between / and /admin
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminRoute(window.location.pathname.toLowerCase().startsWith('/admin'));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Verify stored admin token on mount
   useEffect(() => {
@@ -40,8 +49,6 @@ export default function App() {
   const handleAdminLoginSuccess = (token) => {
     sessionStorage.setItem('admin_token', token);
     setAdminToken(token);
-    setShowAdminLogin(false);
-    setCurrentTab('admin');
   };
 
   const handleAdminLogout = async () => {
@@ -55,9 +62,6 @@ export default function App() {
     }
     sessionStorage.removeItem('admin_token');
     setAdminToken('');
-    if (currentTab === 'admin') {
-      setCurrentTab('exam');
-    }
   };
 
   // Monitor fullscreen change events
@@ -153,6 +157,36 @@ export default function App() {
     setExamResult(null);
   };
 
+  // ================= COMPLETELY SEPARATE ADMIN FLOW (/admin) =================
+  if (isAdminRoute) {
+    if (!adminToken) {
+      return (
+        <AdminLoginModal
+          standalone
+          onClose={() => { window.location.href = '/'; }}
+          onLoginSuccess={handleAdminLoginSuccess}
+        />
+      );
+    }
+
+    return (
+      <div style={{ minHeight: '100vh', background: '#f1f5f9', display: 'flex', flexDirection: 'column' }}>
+        <AdminScreen
+          adminToken={adminToken}
+          onAdminLogout={handleAdminLogout}
+          onOpenImageModal={(url) => setLightboxImage(url)}
+        />
+        {lightboxImage && (
+          <ImageLightboxModal
+            imageUrl={lightboxImage}
+            onClose={() => setLightboxImage(null)}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // ================= STUDENT-ONLY FLOW (/) =================
   return (
     <div className={`exam-software-frame ${examState === 'taking' ? 'in-exam-mode' : ''}`}>
       {/* Hide header tabs during exam if in fullscreen for true distraction-free kiosk mode, or show minimal header */}
@@ -162,10 +196,7 @@ export default function App() {
           setCurrentTab={setCurrentTab}
           rank={rank}
           sbd={sbd}
-          isAdmin={Boolean(adminToken)}
           onOpenLogin={handleReturnToLogin}
-          onOpenAdminLogin={() => setShowAdminLogin(true)}
-          onAdminLogout={handleAdminLogout}
           isFullscreen={isFullscreen}
           toggleFullscreen={isFullscreen ? exitFullscreen : enterFullscreen}
         />
@@ -246,24 +277,8 @@ export default function App() {
         </div>
       )}
 
-      {currentTab === 'admin' && adminToken && (
-        <AdminScreen
-          adminToken={adminToken}
-          onAdminLogout={handleAdminLogout}
-          onOpenImageModal={(url) => setLightboxImage(url)}
-        />
-      )}
-
       {currentTab === 'help' && (
         <HelpModal onClose={() => setCurrentTab('exam')} />
-      )}
-
-      {/* Admin Login Modal */}
-      {showAdminLogin && (
-        <AdminLoginModal
-          onClose={() => setShowAdminLogin(false)}
-          onLoginSuccess={handleAdminLoginSuccess}
-        />
       )}
 
       {/* Image Lightbox Modal */}

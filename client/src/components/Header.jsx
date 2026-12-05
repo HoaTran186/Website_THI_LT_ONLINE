@@ -1,15 +1,12 @@
 import React from 'react';
-import { Monitor, BookOpen, AlertTriangle, HelpCircle, Maximize2, Minimize2, KeyRound, ShieldCheck, LogOut } from 'lucide-react';
+import { Monitor, BookOpen, AlertTriangle, HelpCircle, Maximize2, Minimize2, KeyRound } from 'lucide-react';
 
 export default function Header({ 
   currentTab, 
   setCurrentTab, 
   rank, 
   sbd,
-  isAdmin,
   onOpenLogin,
-  onOpenAdminLogin,
-  onAdminLogout,
   isFullscreen, 
   toggleFullscreen 
 }) {
@@ -86,49 +83,6 @@ export default function Header({
             {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
             <span>{isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</span>
           </button>
-
-          {/* Admin Login / Logout Button */}
-          {isAdmin ? (
-            <button
-              onClick={onAdminLogout}
-              title="Đăng xuất khỏi chế độ Quản trị (Admin)"
-              style={{
-                background: '#dc2626',
-                border: '1px solid rgba(255,255,255,0.35)',
-                color: '#ffffff',
-                padding: '6px 12px',
-                borderRadius: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '13px',
-                fontWeight: 700
-              }}
-            >
-              <LogOut size={15} />
-              <span>Thoát Admin</span>
-            </button>
-          ) : (
-            <button
-              onClick={onOpenAdminLogin}
-              title="Đăng nhập dành cho Quản trị viên (Import BC1 & Quản lý bài làm)"
-              style={{
-                background: 'rgba(255, 222, 89, 0.18)',
-                border: '1px solid rgba(255, 222, 89, 0.6)',
-                color: '#ffde59',
-                padding: '6px 12px',
-                borderRadius: '4px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontSize: '13px',
-                fontWeight: 700
-              }}
-            >
-              <ShieldCheck size={15} />
-              <span>Admin</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -157,16 +111,6 @@ export default function Header({
           <AlertTriangle size={17} color="#ef4444" />
           <span>60 Câu Điểm Liệt (Sai là Trượt)</span>
         </button>
-
-        {isAdmin && (
-          <button 
-            className={`nav-tab ${currentTab === 'admin' ? 'active' : ''}`}
-            onClick={() => setCurrentTab('admin')}
-          >
-            <ShieldCheck size={17} color="#ffde59" />
-            <span>Quản Trị (BC1 & Bài Làm)</span>
-          </button>
-        )}
 
         <button 
           className={`nav-tab ${currentTab === 'help' ? 'active' : ''}`}

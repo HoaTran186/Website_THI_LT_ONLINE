@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Lock, User, X } from 'lucide-react';
 
-export default function AdminLoginModal({ onClose, onLoginSuccess }) {
+export default function AdminLoginModal({ onClose, onLoginSuccess, standalone = false }) {
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -32,15 +32,32 @@ export default function AdminLoginModal({ onClose, onLoginSuccess }) {
 
   return (
     <div style={{
-      position: 'fixed',
-      inset: 0,
-      background: 'rgba(15, 23, 42, 0.65)',
+      position: standalone ? 'relative' : 'fixed',
+      inset: standalone ? undefined : 0,
+      minHeight: standalone ? '100vh' : undefined,
+      background: standalone
+        ? 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%)'
+        : 'rgba(15, 23, 42, 0.65)',
       display: 'flex',
+      flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
       zIndex: 1000,
       padding: '16px'
     }}>
+      {standalone && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px', color: '#ffffff' }}>
+          <img
+            src="/logo-songtien.png"
+            alt="Logo Sông Tiền"
+            style={{ width: '46px', height: '46px', background: '#fff', borderRadius: '50%', padding: '2px', objectFit: 'contain' }}
+          />
+          <div>
+            <div style={{ fontSize: '13px', fontWeight: 700, opacity: 0.9 }}>TRUNG TÂM GDNN ĐÀO TẠO & SÁT HẠCH LÁI XE SÔNG TIỀN</div>
+            <div style={{ fontSize: '17px', fontWeight: 900, color: '#ffde59' }}>CỔNG QUẢN TRỊ HỆ THỐNG</div>
+          </div>
+        </div>
+      )}
       <div style={{
         width: '100%',
         maxWidth: '400px',
