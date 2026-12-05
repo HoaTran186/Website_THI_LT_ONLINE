@@ -5,6 +5,7 @@ import ExamScreen from './components/ExamScreen';
 import ExamResultModal from './components/ExamResultModal';
 import ExamReview from './components/ExamReview';
 import StudyScreen from './components/StudyScreen';
+import BC1ManagerScreen from './components/BC1ManagerScreen';
 import HelpModal from './components/HelpModal';
 import ImageLightboxModal from './components/ImageLightboxModal';
 
@@ -12,6 +13,7 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState('exam');
   const [sbd, setSbd] = useState('2');
   const [rank, setRank] = useState('B');
+  const [candidateInfo, setCandidateInfo] = useState(null);
   const [examData, setExamData] = useState(null);
   const [examState, setExamState] = useState('login'); // 'login' | 'taking' | 'result' | 'review'
   const [examResult, setExamResult] = useState(null);
@@ -50,10 +52,11 @@ export default function App() {
     }
   };
 
-  // Start exam from Login screen with SBD and Rank
-  const handleStartExam = async (chosenSbd, chosenRank) => {
+  // Start exam from Login screen with SBD/CCCD, Rank, and full candidate info
+  const handleStartExam = async (chosenSbd, chosenRank, info = null) => {
     setSbd(chosenSbd);
     setRank(chosenRank);
+    setCandidateInfo(info);
     setLoading(true);
 
     // Automatically enter fullscreen when starting the exam (per user requirement)
@@ -149,6 +152,7 @@ export default function App() {
               examData={examData}
               rank={rank}
               sbd={sbd}
+              candidateInfo={candidateInfo}
               onFinishExam={handleFinishExam}
               onOpenImageModal={(url) => setLightboxImage(url)}
               onExitEarly={handleReturnToLogin}
@@ -195,6 +199,15 @@ export default function App() {
             onOpenImageModal={(url) => setLightboxImage(url)}
           />
         </div>
+      )}
+
+      {currentTab === 'bc1' && (
+        <BC1ManagerScreen
+          onSelectStudentToExam={(student) => {
+            setCurrentTab('exam');
+            handleStartExam(student.sbd || student.cccd, student.rank, student);
+          }}
+        />
       )}
 
       {currentTab === 'help' && (

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Monitor, BookOpen, AlertTriangle, HelpCircle, Maximize2, Minimize2, KeyRound } from 'lucide-react';
+import { Monitor, BookOpen, AlertTriangle, HelpCircle, Maximize2, Minimize2, KeyRound, Upload } from 'lucide-react';
 
 export default function Header({ 
   currentTab, 
@@ -110,6 +110,14 @@ export default function Header({
         >
           <AlertTriangle size={17} color="#ef4444" />
           <span>60 Câu Điểm Liệt (Sai là Trượt)</span>
+        </button>
+
+        <button 
+          className={`nav-tab ${currentTab === 'bc1' ? 'active' : ''}`}
+          onClick={() => setCurrentTab('bc1')}
+        >
+          <Upload size={17} color="#38bdf8" />
+          <span>Import BC1 / Học Viên</span>
         </button>
 
         <button 

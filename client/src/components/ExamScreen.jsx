@@ -5,6 +5,7 @@ export default function ExamScreen({
   examData,
   rank,
   sbd,
+  candidateInfo,
   onFinishExam,
   onOpenImageModal,
   onExitEarly
@@ -345,18 +346,25 @@ export default function ExamScreen({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  flexShrink: 0
+                  flexShrink: 0,
+                  overflow: 'hidden'
                 }}>
-                  <User size={38} color="#777" />
+                  {candidateInfo?.photo ? (
+                    <img src={candidateInfo.photo} alt={candidateInfo.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  ) : (
+                    <User size={38} color="#777" />
+                  )}
                 </div>
 
                 <div style={{ fontSize: '13px', lineHeight: 1.6, color: '#000' }}>
-                  <div style={{ fontSize: '11px', color: '#333' }}>Thông tin thí sinh</div>
+                  <div style={{ fontSize: '11px', color: '#333' }}>
+                    {candidateInfo?.cccd ? `CCCD: ${candidateInfo.cccd}` : 'Thông tin thí sinh'}
+                  </div>
                   <div style={{ fontWeight: 800 }}>
                     SBD: {sbd || 2} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Hạng: {rank}
                   </div>
                   <div>
-                    Họ Và Tên: <strong style={{ textTransform: 'uppercase' }}>THÍ SINH SỐ {sbd || 2}</strong>
+                    Họ Và Tên: <strong style={{ textTransform: 'uppercase' }}>{candidateInfo?.name || `THÍ SINH SỐ ${sbd || 2}`}</strong>
                   </div>
                 </div>
               </div>

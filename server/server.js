@@ -11,11 +11,12 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '50mb' }));
 
 // Path to data and images
 const DATA_FILE = path.join(__dirname, '..', 'data', 'questions.json');
 const IMAGES_DIR = path.join(__dirname, '..', 'data', 'images');
+const STUDENTS_FILE = path.join(__dirname, '..', 'data', 'students.json');
 const CLIENT_DIST = path.join(__dirname, '..', 'client', 'dist');
 
 // Serve static question images
@@ -34,6 +35,26 @@ try {
   console.log(`Loaded ${questions.length} questions successfully.`);
 } catch (error) {
   console.error('Error loading questions.json:', error);
+}
+
+// Load imported BC1 students into memory (keyed by CCCD/SO_CMT)
+let studentsMap = {};
+try {
+  if (fs.existsSync(STUDENTS_FILE)) {
+    const rawStudents = fs.readFileSync(STUDENTS_FILE, 'utf-8');
+    studentsMap = JSON.parse(rawStudents);
+    console.log(`Loaded ${Object.keys(studentsMap).length} BC1 students successfully.`);
+  }
+} catch (error) {
+  console.error('Error loading students.json:', error);
+}
+
+function saveStudentsToDisk() {
+  try {
+    fs.writeFileSync(STUDENTS_FILE, JSON.stringify(studentsMap, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('Error saving students.json:', err);
+  }
 }
 
 // Exam configurations by license rank according to new regulations:
@@ -115,6 +136,85 @@ app.get('/api/candidate/:sbd', (req, res) => {
     session: 'K88-2025',
     seat: `Máy số ${sbd <= 50 ? sbd : (sbd % 50) + 1}`,
     cccd: `079200${sbd.toString().padStart(6, '0')}`
+  });
+});
+
+// POST /api/bc1/import - Import parsed students from BC1 XML file(s)
+app.post('/api/bc1/import', (req, res) => {
+  const { students } = req.body;
+  if (!Array.isArray(students) || students.length === 0) {
+    return res.status(400).json({ error: 'Danh sách học viên trống hoặc không hợp lệ' });
+  }
+
+  let importedCount = 0;
+  students.forEach(st => {
+    const cccd = String(st.cccd || '').trim();
+    if (!cccd) return;
+    studentsMap[cccd] = {
+      cccd,
+      sbd: st.sbd || '',
+      name: st.name || '',
+      dob: st.dob || '',
+      address: st.address || '',
+      rank: st.rank || 'B',
+      rawRank: st.rawRank || st.rank || 'B',
+      course: st.course || 'TỰ LUYỆN LÝ THUYẾT',
+      centerName: st.centerName || '',
+      photo: st.photo || null
+    };
+    importedCount++;
+  });
+
+  saveStudentsToDisk();
+
+  res.json({
+    success: true,
+    importedCount,
+    totalCount: Object.keys(studentsMap).length
+  });
+});
+
+// GET /api/students - Get all imported BC1 students & summary
+app.get('/api/students', (req, res) => {
+  const list = Object.values(studentsMap);
+  const courses = [...new Set(list.map(s => s.course).filter(Boolean))];
+  res.json({
+    total: list.length,
+    courses,
+    students: list
+  });
+});
+
+// DELETE /api/students/:cccd - Delete a single student by CCCD
+app.delete('/api/students/:cccd', (req, res) => {
+  const cccd = String(req.params.cccd || '').trim();
+  if (studentsMap[cccd]) {
+    delete studentsMap[cccd];
+    saveStudentsToDisk();
+  }
+  res.json({ success: true, totalCount: Object.keys(studentsMap).length });
+});
+
+// DELETE /api/students - Clear all imported BC1 students
+app.delete('/api/students', (req, res) => {
+  studentsMap = {};
+  saveStudentsToDisk();
+  res.json({ success: true, totalCount: 0 });
+});
+
+// GET /api/students/cccd/:cccd - Lookup student by CCCD / CMT
+app.get('/api/students/cccd/:cccd', (req, res) => {
+  const cccd = String(req.params.cccd || '').trim();
+  const student = studentsMap[cccd];
+  if (!student) {
+    return res.status(404).json({ error: `Không tìm thấy học viên có số CCCD ${cccd}` });
+  }
+  const config = EXAM_CONFIGS[student.rank] || EXAM_CONFIGS['B'];
+  res.json({
+    ...student,
+    totalQuestions: config.total,
+    durationMinutes: config.duration / 60,
+    passScore: config.passScore
   });
 });
 
@@ -202,8 +302,8 @@ function shuffle(array) {
 
 // POST /api/exam/generate
 app.post('/api/exam/generate', (req, res) => {
-  const { rank = 'B', sbd } = req.body;
-  const actualRank = sbd ? getRankFromSBD(parseInt(sbd)) : (EXAM_CONFIGS[rank] ? rank : 'B');
+  const { rank, sbd } = req.body;
+  const actualRank = (rank && EXAM_CONFIGS[rank]) ? rank : (sbd ? getRankFromSBD(parseInt(sbd)) : 'B');
   const config = EXAM_CONFIGS[actualRank] || EXAM_CONFIGS['B'];
 
   const criticalPool = questions.filter(q => q.is_critical);
