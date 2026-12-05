@@ -5,7 +5,8 @@ import ExamScreen from './components/ExamScreen';
 import ExamResultModal from './components/ExamResultModal';
 import ExamReview from './components/ExamReview';
 import StudyScreen from './components/StudyScreen';
-import BC1ManagerScreen from './components/BC1ManagerScreen';
+import AdminScreen from './components/AdminScreen';
+import AdminLoginModal from './components/AdminLoginModal';
 import HelpModal from './components/HelpModal';
 import ImageLightboxModal from './components/ImageLightboxModal';
 
@@ -20,6 +21,44 @@ export default function App() {
   const [lightboxImage, setLightboxImage] = useState(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [adminToken, setAdminToken] = useState(() => sessionStorage.getItem('admin_token') || '');
+  const [showAdminLogin, setShowAdminLogin] = useState(false);
+
+  // Verify stored admin token on mount
+  useEffect(() => {
+    if (!adminToken) return;
+    fetch('/api/admin/verify', { headers: { 'x-admin-token': adminToken } })
+      .then(res => {
+        if (!res.ok) {
+          sessionStorage.removeItem('admin_token');
+          setAdminToken('');
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleAdminLoginSuccess = (token) => {
+    sessionStorage.setItem('admin_token', token);
+    setAdminToken(token);
+    setShowAdminLogin(false);
+    setCurrentTab('admin');
+  };
+
+  const handleAdminLogout = async () => {
+    if (adminToken) {
+      try {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: { 'x-admin-token': adminToken }
+        });
+      } catch {}
+    }
+    sessionStorage.removeItem('admin_token');
+    setAdminToken('');
+    if (currentTab === 'admin') {
+      setCurrentTab('exam');
+    }
+  };
 
   // Monitor fullscreen change events
   useEffect(() => {
@@ -91,6 +130,9 @@ export default function App() {
         body: JSON.stringify({
           sbd,
           rank,
+          cccd: candidateInfo?.cccd || '',
+          studentName: candidateInfo?.name || '',
+          course: candidateInfo?.course || '',
           answers,
           questionIds
         })
@@ -120,7 +162,10 @@ export default function App() {
           setCurrentTab={setCurrentTab}
           rank={rank}
           sbd={sbd}
+          isAdmin={Boolean(adminToken)}
           onOpenLogin={handleReturnToLogin}
+          onOpenAdminLogin={() => setShowAdminLogin(true)}
+          onAdminLogout={handleAdminLogout}
           isFullscreen={isFullscreen}
           toggleFullscreen={isFullscreen ? exitFullscreen : enterFullscreen}
         />
@@ -201,17 +246,24 @@ export default function App() {
         </div>
       )}
 
-      {currentTab === 'bc1' && (
-        <BC1ManagerScreen
-          onSelectStudentToExam={(student) => {
-            setCurrentTab('exam');
-            handleStartExam(student.sbd || student.cccd, student.rank, student);
-          }}
+      {currentTab === 'admin' && adminToken && (
+        <AdminScreen
+          adminToken={adminToken}
+          onAdminLogout={handleAdminLogout}
+          onOpenImageModal={(url) => setLightboxImage(url)}
         />
       )}
 
       {currentTab === 'help' && (
         <HelpModal onClose={() => setCurrentTab('exam')} />
+      )}
+
+      {/* Admin Login Modal */}
+      {showAdminLogin && (
+        <AdminLoginModal
+          onClose={() => setShowAdminLogin(false)}
+          onLoginSuccess={handleAdminLoginSuccess}
+        />
       )}
 
       {/* Image Lightbox Modal */}

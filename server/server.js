@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -17,6 +18,7 @@ app.use(express.json({ limit: '50mb' }));
 const DATA_FILE = path.join(__dirname, '..', 'data', 'questions.json');
 const IMAGES_DIR = path.join(__dirname, '..', 'data', 'images');
 const STUDENTS_FILE = path.join(__dirname, '..', 'data', 'students.json');
+const HISTORY_FILE = path.join(__dirname, '..', 'data', 'exam_history.json');
 const CLIENT_DIST = path.join(__dirname, '..', 'client', 'dist');
 
 // Serve static question images
@@ -56,6 +58,63 @@ function saveStudentsToDisk() {
     console.error('Error saving students.json:', err);
   }
 }
+
+// Load exam history into memory
+let examHistory = [];
+try {
+  if (fs.existsSync(HISTORY_FILE)) {
+    const rawHistory = fs.readFileSync(HISTORY_FILE, 'utf-8');
+    examHistory = JSON.parse(rawHistory);
+    console.log(`Loaded ${examHistory.length} exam history records successfully.`);
+  }
+} catch (error) {
+  console.error('Error loading exam_history.json:', error);
+}
+
+function saveHistoryToDisk() {
+  try {
+    fs.writeFileSync(HISTORY_FILE, JSON.stringify(examHistory, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('Error saving exam_history.json:', err);
+  }
+}
+
+// Admin authentication
+const ADMIN_USERNAME = process.env.ADMIN_USER || 'admin';
+const ADMIN_PASSWORD = process.env.ADMIN_PASS || 'admin123';
+const adminTokens = new Set();
+
+function requireAdmin(req, res, next) {
+  const token = req.headers['x-admin-token'];
+  if (!token || !adminTokens.has(token)) {
+    return res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản Quản trị (Admin)!' });
+  }
+  next();
+}
+
+app.post('/api/admin/login', (req, res) => {
+  const { username, password } = req.body || {};
+  if (String(username || '').trim() === ADMIN_USERNAME && String(password || '') === ADMIN_PASSWORD) {
+    const token = crypto.randomBytes(24).toString('hex');
+    adminTokens.add(token);
+    return res.json({ success: true, token, username: ADMIN_USERNAME });
+  }
+  return res.status(401).json({ error: 'Sai tên đăng nhập hoặc mật khẩu Admin!' });
+});
+
+app.post('/api/admin/logout', (req, res) => {
+  const token = req.headers['x-admin-token'];
+  if (token) adminTokens.delete(token);
+  res.json({ success: true });
+});
+
+app.get('/api/admin/verify', (req, res) => {
+  const token = req.headers['x-admin-token'];
+  if (token && adminTokens.has(token)) {
+    return res.json({ authenticated: true, username: ADMIN_USERNAME });
+  }
+  return res.status(401).json({ authenticated: false });
+});
 
 // Exam configurations by license rank according to new regulations:
 // Hạng B: 30 câu (20 phút, đạt 27/30)
@@ -139,8 +198,8 @@ app.get('/api/candidate/:sbd', (req, res) => {
   });
 });
 
-// POST /api/bc1/import - Import parsed students from BC1 XML file(s)
-app.post('/api/bc1/import', (req, res) => {
+// POST /api/bc1/import - Import parsed students from BC1 XML file(s) (Admin only)
+app.post('/api/bc1/import', requireAdmin, (req, res) => {
   const { students } = req.body;
   if (!Array.isArray(students) || students.length === 0) {
     return res.status(400).json({ error: 'Danh sách học viên trống hoặc không hợp lệ' });
@@ -174,8 +233,8 @@ app.post('/api/bc1/import', (req, res) => {
   });
 });
 
-// GET /api/students - Get all imported BC1 students & summary
-app.get('/api/students', (req, res) => {
+// GET /api/students - Get all imported BC1 students & summary (Admin only)
+app.get('/api/students', requireAdmin, (req, res) => {
   const list = Object.values(studentsMap);
   const courses = [...new Set(list.map(s => s.course).filter(Boolean))];
   res.json({
@@ -185,8 +244,8 @@ app.get('/api/students', (req, res) => {
   });
 });
 
-// DELETE /api/students/:cccd - Delete a single student by CCCD
-app.delete('/api/students/:cccd', (req, res) => {
+// DELETE /api/students/:cccd - Delete a single student by CCCD (Admin only)
+app.delete('/api/students/:cccd', requireAdmin, (req, res) => {
   const cccd = String(req.params.cccd || '').trim();
   if (studentsMap[cccd]) {
     delete studentsMap[cccd];
@@ -195,11 +254,44 @@ app.delete('/api/students/:cccd', (req, res) => {
   res.json({ success: true, totalCount: Object.keys(studentsMap).length });
 });
 
-// DELETE /api/students - Clear all imported BC1 students
-app.delete('/api/students', (req, res) => {
+// DELETE /api/students - Clear all imported BC1 students (Admin only)
+app.delete('/api/students', requireAdmin, (req, res) => {
   studentsMap = {};
   saveStudentsToDisk();
   res.json({ success: true, totalCount: 0 });
+});
+
+// GET /api/admin/results - Get all student exam submissions (Admin only)
+app.get('/api/admin/results', requireAdmin, (req, res) => {
+  // Return summary list (without heavy details array) for fast table rendering
+  const summaries = examHistory.map(({ details, ...summary }) => summary);
+  res.json({
+    total: summaries.length,
+    results: summaries
+  });
+});
+
+// GET /api/admin/results/:id - Get full details of a specific exam submission (Admin only)
+app.get('/api/admin/results/:id', requireAdmin, (req, res) => {
+  const record = examHistory.find(r => r.id === req.params.id);
+  if (!record) {
+    return res.status(404).json({ error: 'Không tìm thấy bài làm này!' });
+  }
+  res.json(record);
+});
+
+// DELETE /api/admin/results/:id - Delete a specific exam submission (Admin only)
+app.delete('/api/admin/results/:id', requireAdmin, (req, res) => {
+  examHistory = examHistory.filter(r => r.id !== req.params.id);
+  saveHistoryToDisk();
+  res.json({ success: true, total: examHistory.length });
+});
+
+// DELETE /api/admin/results - Clear all exam submissions (Admin only)
+app.delete('/api/admin/results', requireAdmin, (req, res) => {
+  examHistory = [];
+  saveHistoryToDisk();
+  res.json({ success: true, total: 0 });
 });
 
 // GET /api/students/cccd/:cccd - Lookup student by CCCD / CMT
@@ -375,7 +467,7 @@ app.post('/api/exam/generate', (req, res) => {
 
 // POST /api/exam/submit
 app.post('/api/exam/submit', (req, res) => {
-  const { rank = 'B', answers = {}, questionIds = [], sbd } = req.body;
+  const { rank = 'B', answers = {}, questionIds = [], sbd, cccd, studentName, course } = req.body;
   const config = EXAM_CONFIGS[rank] || EXAM_CONFIGS['B'];
 
   let correctCount = 0;
@@ -427,8 +519,14 @@ app.post('/api/exam/submit', (req, res) => {
 
   const passed = correctCount >= config.passScore && !failedDueToCritical;
 
-  res.json({
-    sbd: sbd || 2,
+  const studentFromMap = cccd ? studentsMap[String(cccd).trim()] : null;
+  const record = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    submittedAt: new Date().toISOString(),
+    cccd: cccd || studentFromMap?.cccd || '',
+    studentName: studentName || studentFromMap?.name || `THÍ SINH SỐ ${sbd || 2}`,
+    course: course || studentFromMap?.course || 'TỰ LUYỆN LÝ THUYẾT',
+    sbd: sbd || studentFromMap?.sbd || 2,
     rank,
     totalQuestions: questionIds.length,
     correctCount,
@@ -438,7 +536,13 @@ app.post('/api/exam/submit', (req, res) => {
     passed,
     failedDueToCritical,
     details
-  });
+  };
+
+  // Save exam attempt to history (newest first)
+  examHistory.unshift(record);
+  saveHistoryToDisk();
+
+  res.json(record);
 });
 
 // SPA fallback for React router / frontend routes (Production / Render)
