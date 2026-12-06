@@ -17,6 +17,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
     requireExamCode: false,
     examCode: 'ST2026',
     requireCameraVerify: true,
+    minFaceMatchScore: 70,
     antiCheatTabSwitch: true,
     maxViolations: 3,
     maxAttempts: 0,
@@ -322,6 +323,11 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
               <span>ĐỐI CHIẾU ẢNH BC1 &amp; GIÁM SÁT CHỐNG GIAN LẬN</span>
             </div>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', fontSize: '12.5px', fontWeight: 700 }}>
+              {typeof reviewRecord.faceMatchScore === 'number' && (
+                <span style={{ background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '3px 9px', borderRadius: '4px' }}>
+                  ✔ AI Khớp BC1: {reviewRecord.faceMatchScore}%
+                </span>
+              )}
               <span style={{ background: '#e2e8f0', padding: '3px 9px', borderRadius: '4px', color: '#334155' }}>
                 ⏱ Thời gian làm: {reviewRecord.durationSecondsUsed ? `${Math.floor(reviewRecord.durationSecondsUsed / 60)}p ${reviewRecord.durationSecondsUsed % 60}s` : '-'}
               </span>
@@ -975,6 +981,11 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                       </td>
                       <td style={{ padding: '10px' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                          {typeof r.faceMatchScore === 'number' && (
+                            <span style={{ fontSize: '11px', fontWeight: 800, background: '#dcfce7', color: '#15803d', border: '1px solid #86efac', padding: '1px 7px', borderRadius: '10px' }}>
+                              🤖 AI Khớp BC1: {r.faceMatchScore}%
+                            </span>
+                          )}
                           {r.snapshotsCount > 0 && (
                             <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#0369a1', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                               <Camera size={12} /> {r.snapshotsCount} ảnh ({r.verifyMethod === 'phone_qr' ? 'QR ĐT' : 'Webcam'})
@@ -1086,17 +1097,31 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                 Nếu máy tính có Webcam sẽ chụp tự động đầu giờ và định kỳ trong lúc thi. Nếu máy không có Webcam sẽ tự động hiện mã QR để học viên dùng điện thoại chụp ảnh đối chiếu với ảnh BC1.
               </div>
               {settings.requireCameraVerify && (
-                <div style={{ marginTop: '10px', marginLeft: '28px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
-                  <span style={{ fontWeight: 700, color: '#334155' }}>Chu kỳ chụp ảnh giám sát Webcam (giây):</span>
-                  <input
-                    type="number"
-                    min="30"
-                    max="600"
-                    value={settings.captureIntervalSec}
-                    onChange={(e) => setSettings(prev => ({ ...prev, captureIntervalSec: parseInt(e.target.value) || 240 }))}
-                    style={{ width: '90px', padding: '5px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontWeight: 700 }}
-                  />
-                  <span style={{ color: '#64748b' }}>(Mặc định: 240 giây = 4 phút/ảnh)</span>
+                <div style={{ marginTop: '10px', marginLeft: '28px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontWeight: 700, color: '#003366' }}>Ngưỡng AI so khớp khuôn mặt tối thiểu (%):</span>
+                    <input
+                      type="number"
+                      min="50"
+                      max="95"
+                      value={settings.minFaceMatchScore || 70}
+                      onChange={(e) => setSettings(prev => ({ ...prev, minFaceMatchScore: parseInt(e.target.value) || 70 }))}
+                      style={{ width: '80px', padding: '5px 8px', border: '2px solid #005090', borderRadius: '4px', fontWeight: 900, color: '#003366' }}
+                    />
+                    <span style={{ color: '#64748b' }}>% (Mặc định: <strong>70%</strong> — dưới ngưỡng sẽ chặn không cho vào thi)</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontWeight: 700, color: '#334155' }}>Chu kỳ chụp ảnh giám sát Webcam (giây):</span>
+                    <input
+                      type="number"
+                      min="30"
+                      max="600"
+                      value={settings.captureIntervalSec}
+                      onChange={(e) => setSettings(prev => ({ ...prev, captureIntervalSec: parseInt(e.target.value) || 240 }))}
+                      style={{ width: '90px', padding: '5px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontWeight: 700 }}
+                    />
+                    <span style={{ color: '#64748b' }}>(Mặc định: 240 giây = 4 phút/ảnh)</span>
+                  </div>
                 </div>
               )}
             </div>

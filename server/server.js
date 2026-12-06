@@ -85,6 +85,7 @@ const DEFAULT_SETTINGS = {
   requireExamCode: false,
   examCode: 'ST2026',
   requireCameraVerify: true,
+  minFaceMatchScore: 70,
   antiCheatTabSwitch: true,
   maxViolations: 3,
   maxAttempts: 0, // 0 = unlimited
@@ -319,6 +320,7 @@ app.get('/api/exam/settings/public', (req, res) => {
   res.json({
     requireExamCode: Boolean(examSettings.requireExamCode),
     requireCameraVerify: Boolean(examSettings.requireCameraVerify),
+    minFaceMatchScore: Number(examSettings.minFaceMatchScore) || 70,
     antiCheatTabSwitch: Boolean(examSettings.antiCheatTabSwitch),
     maxViolations: Number(examSettings.maxViolations) || 3,
     maxAttempts: Number(examSettings.maxAttempts) || 0,
@@ -363,6 +365,7 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
     requireExamCode: Boolean(body.requireExamCode),
     examCode: String(body.examCode || 'ST2026').trim().toUpperCase() || 'ST2026',
     requireCameraVerify: Boolean(body.requireCameraVerify),
+    minFaceMatchScore: Math.max(50, Math.min(95, parseInt(body.minFaceMatchScore) || 70)),
     antiCheatTabSwitch: Boolean(body.antiCheatTabSwitch),
     maxViolations: Math.max(1, Math.min(10, parseInt(body.maxViolations) || 3)),
     maxAttempts: Math.max(0, Math.min(20, parseInt(body.maxAttempts) || 0)),
@@ -737,6 +740,7 @@ app.post('/api/exam/submit', (req, res) => {
     deviceId = '',
     verifyToken = '',
     verifyMethod = 'none',
+    faceMatchScore = null,
     webcamSnapshots = [],
     violations = [],
     autoSubmittedReason = ''
@@ -845,6 +849,7 @@ app.post('/api/exam/submit', (req, res) => {
     deviceId: String(deviceId || ''),
     clientIp,
     verifyMethod,
+    faceMatchScore: typeof faceMatchScore === 'number' ? faceMatchScore : null,
     snapshots: allSnapshots,
     violations: Array.isArray(violations) ? violations : [],
     autoSubmittedReason: String(autoSubmittedReason || ''),

@@ -11,6 +11,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
   const [publicSettings, setPublicSettings] = useState({
     requireExamCode: false,
     requireCameraVerify: true,
+    minFaceMatchScore: 70,
     antiCheatTabSwitch: true,
     maxViolations: 3,
     maxAttempts: 0,
@@ -113,13 +114,14 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
     });
   };
 
-  const handleCameraVerified = ({ photo, verifyMethod, verifyToken }) => {
+  const handleCameraVerified = ({ photo, verifyMethod, verifyToken, faceMatchScore }) => {
     setShowCameraModal(false);
     onStartExam(checkedInfo.sbd, checkedInfo.rank, checkedInfo, {
       examCode: examCodeInput.trim(),
       verifyPhoto: photo,
       verifyMethod,
       verifyToken,
+      faceMatchScore,
       antiCheatSettings: publicSettings
     });
   };
@@ -616,6 +618,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
       {showCameraModal && checkedInfo && (
         <CameraVerifyModal
           candidateInfo={checkedInfo}
+          minFaceMatchScore={publicSettings.minFaceMatchScore || 70}
           onVerified={handleCameraVerified}
           onCancel={() => setShowCameraModal(false)}
         />

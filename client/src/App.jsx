@@ -116,7 +116,8 @@ export default function App() {
     setVerifyData({
       verifyPhoto: options.verifyPhoto || null,
       verifyMethod: options.verifyMethod || 'none',
-      verifyToken: options.verifyToken || ''
+      verifyToken: options.verifyToken || '',
+      faceMatchScore: typeof options.faceMatchScore === 'number' ? options.faceMatchScore : null
     });
     setLoading(true);
 
@@ -172,6 +173,7 @@ export default function App() {
           deviceId: getDeviceId(),
           verifyToken: verifyData?.verifyToken || '',
           verifyMethod: verifyData?.verifyMethod || 'none',
+          faceMatchScore: verifyData?.faceMatchScore ?? null,
           webcamSnapshots: proctorData.webcamSnapshots || [],
           violations: proctorData.violations || [],
           autoSubmittedReason: proctorData.autoSubmittedReason || '',
