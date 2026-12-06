@@ -21,10 +21,12 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
     antiCheatTabSwitch: true,
     maxViolations: 3,
     maxAttempts: 0,
-    captureIntervalSec: 240
+    captureIntervalSec: 240,
+    courseModes: {}
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState('');
+  const [togglingCourse, setTogglingCourse] = useState('');
 
   // Filters for students
   const [searchQuery, setSearchQuery] = useState('');
@@ -35,6 +37,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
   const [resSearch, setResSearch] = useState('');
   const [resStatus, setResStatus] = useState('ALL'); // 'ALL' | 'PASS' | 'FAIL'
   const [resRank, setResRank] = useState('ALL');
+  const [resMode, setResMode] = useState('ALL'); // 'ALL' | 'exam' | 'practice'
 
   // Review full exam details for a student
   const [reviewRecord, setReviewRecord] = useState(null);
@@ -96,6 +99,27 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
       setSettingsMsg(`⚠ ${err.message}`);
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleToggleCourseMode = async (courseName, mode) => {
+    setTogglingCourse(courseName);
+    try {
+      const res = await fetch('/api/admin/course-mode', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ course: courseName, mode })
+      });
+      if (res.status === 401) {
+        onAdminLogout();
+        return;
+      }
+      const data = await res.json();
+      if (res.ok && data.courseModes) {
+        setSettings(prev => ({ ...prev, courseModes: data.courseModes }));
+      }
+    } finally {
+      setTogglingCourse('');
     }
   };
 
@@ -269,26 +293,28 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
             📋 ĐANG XEM BÀI LÀM CỦA: {reviewRecord.studentName} — CCCD: {reviewRecord.cccd || '-'} — Nộp lúc: {formatDateTime(reviewRecord.submittedAt)}
           </span>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              type="button"
-              onClick={() => exportExamReportPdf(reviewRecord)}
-              style={{
-                background: '#16a34a',
-                color: '#fff',
-                border: 'none',
-                borderRadius: '4px',
-                padding: '4px 12px',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '5px'
-              }}
-            >
-              <Printer size={14} />
-              <span>Xuất Biên bản PDF</span>
-            </button>
+            {(reviewRecord.examMode || 'exam') === 'exam' && (
+              <button
+                type="button"
+                onClick={() => exportExamReportPdf(reviewRecord)}
+                style={{
+                  background: '#16a34a',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: '4px',
+                  padding: '4px 12px',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px'
+                }}
+              >
+                <Printer size={14} />
+                <span>Xuất Biên bản PDF</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setReviewRecord(null)}
@@ -479,7 +505,9 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
       (r.course || '').toLowerCase().includes(q);
     const matchStatus = resStatus === 'ALL' || (resStatus === 'PASS' ? r.passed : !r.passed);
     const matchRank = resRank === 'ALL' || r.rank === resRank;
-    return matchSearch && matchStatus && matchRank;
+    const itemMode = r.examMode || 'exam';
+    const matchMode = resMode === 'ALL' || itemMode === resMode;
+    return matchSearch && matchStatus && matchRank && matchMode;
   });
 
   const passedTotal = results.filter(r => r.passed).length;
@@ -697,6 +725,87 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
             )}
           </div>
 
+          {/* Per-Course Mode Toggle Panel (Thi chính thức vs Luyện tập) */}
+          {courses.length > 0 && (
+            <div style={{
+              background: '#ffffff',
+              border: '1px solid #cbd5e1',
+              borderRadius: '8px',
+              padding: '16px 20px',
+              marginBottom: '18px',
+              boxShadow: '0 2px 6px rgba(0,0,0,0.06)'
+            }}>
+              <div style={{ marginBottom: '12px' }}>
+                <h3 style={{ fontSize: '15.5px', fontWeight: 900, color: '#003366', margin: 0 }}>
+                  BẬT / TẮT CHẾ ĐỘ THI &amp; LUYỆN TẬP CHO TỪNG KHÓA HỌC
+                </h3>
+                <p style={{ fontSize: '12.5px', color: '#475569', marginTop: '3px' }}>
+                  • <strong>Luyện tập:</strong> Học viên vào làm bài ngay, <strong>không cần xác thực khuôn mặt</strong>, <strong>không xuất PDF</strong>.<br />
+                  • <strong>Thi chính thức:</strong> Bắt buộc <strong>xác thực khuôn mặt AI ≥ {settings.minFaceMatchScore || 70}%</strong>, áp dụng chống gian lận và cho phép Admin <strong>xuất Biên bản PDF</strong>.
+                </p>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '10px' }}>
+                {courses.map(c => {
+                  const currentMode = settings.courseModes?.[c] === 'exam' ? 'exam' : 'practice';
+                  const stCount = students.filter(s => s.course === c).length;
+                  const busy = togglingCourse === c;
+                  return (
+                    <div key={c} style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '10px 14px',
+                      borderRadius: '8px',
+                      background: currentMode === 'exam' ? '#fff5f5' : '#f8fafc',
+                      border: `1.5px solid ${currentMode === 'exam' ? '#fca5a5' : '#cbd5e1'}`
+                    }}>
+                      <div>
+                        <div style={{ fontWeight: 900, fontSize: '14px', color: '#0f172a' }}>Khóa: {c}</div>
+                        <div style={{ fontSize: '12px', color: '#64748b' }}>{stCount} học viên</div>
+                      </div>
+                      <div style={{ display: 'flex', background: '#e2e8f0', borderRadius: '6px', padding: '3px', gap: '3px' }}>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleToggleCourseMode(c, 'practice')}
+                          style={{
+                            padding: '5px 11px',
+                            borderRadius: '4px',
+                            border: 'none',
+                            fontSize: '12px',
+                            fontWeight: 800,
+                            cursor: busy ? 'wait' : 'pointer',
+                            background: currentMode === 'practice' ? '#2563eb' : 'transparent',
+                            color: currentMode === 'practice' ? '#ffffff' : '#475569'
+                          }}
+                        >
+                          📘 Luyện tập
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleToggleCourseMode(c, 'exam')}
+                          style={{
+                            padding: '5px 11px',
+                            borderRadius: '4px',
+                            border: 'none',
+                            fontSize: '12px',
+                            fontWeight: 800,
+                            cursor: busy ? 'wait' : 'pointer',
+                            background: currentMode === 'exam' ? '#dc2626' : 'transparent',
+                            color: currentMode === 'exam' ? '#ffffff' : '#475569'
+                          }}
+                        >
+                          📝 Thi
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Student Table */}
           <div style={{
             background: '#ffffff',
@@ -890,6 +999,16 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
               </div>
 
               <select
+                value={resMode}
+                onChange={(e) => setResMode(e.target.value)}
+                style={{ padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13.5px', fontWeight: 600 }}
+              >
+                <option value="ALL">Tất cả chế độ</option>
+                <option value="exam">📝 Chỉ bài Thi chính thức</option>
+                <option value="practice">📘 Chỉ bài Luyện tập</option>
+              </select>
+
+              <select
                 value={resStatus}
                 onChange={(e) => setResStatus(e.target.value)}
                 style={{ padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13.5px', fontWeight: 600 }}
@@ -940,6 +1059,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Họ và tên</th>
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Số CCCD</th>
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Khóa</th>
+                    <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Chế độ</th>
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Hạng</th>
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Điểm</th>
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Kết quả</th>
@@ -954,6 +1074,25 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                       <td style={{ padding: '10px', fontWeight: 800, color: '#003366', textTransform: 'uppercase' }}>{r.studentName}</td>
                       <td style={{ padding: '10px', fontFamily: 'Consolas, monospace', fontWeight: 700 }}>{r.cccd || '-'}</td>
                       <td style={{ padding: '10px', fontWeight: 600 }}>{r.course || '-'}</td>
+                      <td style={{ padding: '10px' }}>
+                        {(r.examMode || 'exam') === 'exam' ? (
+                          <span style={{
+                            display: 'inline-block', padding: '2px 8px', borderRadius: '10px',
+                            background: '#fef2f2', color: '#b91c1c', border: '1px solid #fca5a5',
+                            fontWeight: 800, fontSize: '11.5px', whiteSpace: 'nowrap'
+                          }}>
+                            📝 Thi chính thức
+                          </span>
+                        ) : (
+                          <span style={{
+                            display: 'inline-block', padding: '2px 8px', borderRadius: '10px',
+                            background: '#eff6ff', color: '#1d4ed8', border: '1px solid #93c5fd',
+                            fontWeight: 800, fontSize: '11.5px', whiteSpace: 'nowrap'
+                          }}>
+                            📘 Luyện tập
+                          </span>
+                        )}
+                      </td>
                       <td style={{ padding: '10px' }}><span style={rankBadgeStyle(r.rank)}>Hạng {r.rank}</span></td>
                       <td style={{ padding: '10px', fontWeight: 900, fontSize: '14px' }}>
                         <span style={{ color: r.passed ? '#15803d' : '#b91c1c' }}>
@@ -1025,19 +1164,21 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                             <Eye size={13} />
                             <span>Xem bài</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleExportPdf(r.id)}
-                            style={{
-                              background: '#16a34a', color: '#ffffff', border: 'none',
-                              borderRadius: '4px', padding: '5px 10px', fontSize: '12px', fontWeight: 700,
-                              display: 'flex', alignItems: 'center', gap: '4px'
-                            }}
-                            title="Xuất Biên bản sát hạch lý thuyết (PDF / In A4)"
-                          >
-                            <Printer size={13} />
-                            <span>Xuất PDF</span>
-                          </button>
+                          {(r.examMode || 'exam') === 'exam' && (
+                            <button
+                              type="button"
+                              onClick={() => handleExportPdf(r.id)}
+                              style={{
+                                background: '#16a34a', color: '#ffffff', border: 'none',
+                                borderRadius: '4px', padding: '5px 10px', fontSize: '12px', fontWeight: 700,
+                                display: 'flex', alignItems: 'center', gap: '4px'
+                              }}
+                              title="Xuất Biên bản sát hạch lý thuyết (PDF / In A4)"
+                            >
+                              <Printer size={13} />
+                              <span>Xuất PDF</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleDeleteResult(r.id)}

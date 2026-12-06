@@ -46,6 +46,16 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
       const res = await fetch(`/api/students/cccd/${encodeURIComponent(query)}`);
       if (res.ok) {
         const st = await res.json();
+        const eff = st.effectiveSettings || {
+          courseMode: st.courseMode || 'practice',
+          requireExamCode: false,
+          requireCameraVerify: false,
+          minFaceMatchScore: publicSettings.minFaceMatchScore || 70,
+          antiCheatTabSwitch: false,
+          maxViolations: publicSettings.maxViolations || 3,
+          maxAttempts: 0,
+          captureIntervalSec: publicSettings.captureIntervalSec || 240
+        };
         setCheckedInfo({
           sbd: st.sbd || st.cccd,
           rank: st.rank,
@@ -55,6 +65,8 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
           cccd: st.cccd,
           address: st.address || 'Trung tâm GDNN Đào tạo & Sát hạch lái xe Sông Tiền',
           course: st.course || 'TỰ LUYỆN LÝ THUYẾT',
+          courseMode: st.courseMode || 'practice',
+          effectiveSettings: eff,
           photo: st.photo || null
         });
         return;
@@ -79,7 +91,9 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
 
     setErrorMsg('');
 
-    // Validate exam code & attempt limits on server
+    const effSettings = checkedInfo.effectiveSettings || publicSettings;
+
+    // Validate exam code & attempt limits on server (only enforced when course is in 'exam' mode)
     try {
       const res = await fetch('/api/exam/validate-entry', {
         method: 'POST',
@@ -99,8 +113,8 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
       return;
     }
 
-    // If camera verification (Webcam / QR Phone) is required -> show modal first
-    if (publicSettings.requireCameraVerify) {
+    // Only require Face Verification (Webcam / Phone QR + AI >= 70%) when this course is in OFFICIAL EXAM mode
+    if (effSettings.requireCameraVerify) {
       setShowCameraModal(true);
       return;
     }
@@ -110,19 +124,20 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
       verifyPhoto: null,
       verifyMethod: 'none',
       verifyToken: '',
-      antiCheatSettings: publicSettings
+      antiCheatSettings: effSettings
     });
   };
 
   const handleCameraVerified = ({ photo, verifyMethod, verifyToken, faceMatchScore }) => {
     setShowCameraModal(false);
+    const effSettings = checkedInfo?.effectiveSettings || publicSettings;
     onStartExam(checkedInfo.sbd, checkedInfo.rank, checkedInfo, {
       examCode: examCodeInput.trim(),
       verifyPhoto: photo,
       verifyMethod,
       verifyToken,
       faceMatchScore,
-      antiCheatSettings: publicSettings
+      antiCheatSettings: effSettings
     });
   };
 
@@ -351,8 +366,8 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
               />
             </div>
 
-            {/* Optional Row 4: Mã ca thi (only shown when Admin enables requireExamCode) */}
-            {publicSettings.requireExamCode && (
+            {/* Optional Row 4: Mã ca thi (only shown when this student's course is in OFFICIAL EXAM mode AND Admin enabled requireExamCode) */}
+            {checkedInfo?.effectiveSettings?.requireExamCode && (
               <>
                 <label style={{ fontWeight: 800, color: '#991b1b', display: 'flex', alignItems: 'center', gap: '4px' }}>
                   <KeyRound size={14} />
@@ -545,7 +560,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
               border: '1px solid #999',
               display: 'inline-block'
             }} />
-            <span>Vào tập luyện</span>
+            <span>{checkedInfo?.courseMode === 'exam' ? 'Vào thi chính thức' : 'Vào tập luyện'}</span>
           </button>
 
           {/* Nút 2: Xem lại bài thi */}
@@ -618,7 +633,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
       {showCameraModal && checkedInfo && (
         <CameraVerifyModal
           candidateInfo={checkedInfo}
-          minFaceMatchScore={publicSettings.minFaceMatchScore || 70}
+          minFaceMatchScore={checkedInfo.effectiveSettings?.minFaceMatchScore || publicSettings.minFaceMatchScore || 70}
           onVerified={handleCameraVerified}
           onCancel={() => setShowCameraModal(false)}
         />

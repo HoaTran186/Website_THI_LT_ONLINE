@@ -89,16 +89,27 @@ const DEFAULT_SETTINGS = {
   antiCheatTabSwitch: true,
   maxViolations: 3,
   maxAttempts: 0, // 0 = unlimited
-  captureIntervalSec: 240 // periodic silent snapshot every 4 mins
+  captureIntervalSec: 240, // periodic silent snapshot every 4 mins
+  courseModes: {} // { [courseName]: 'practice' | 'exam' }
 };
 
 let examSettings = { ...DEFAULT_SETTINGS };
 try {
   if (fs.existsSync(SETTINGS_FILE)) {
-    examSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf-8')) };
+    const parsed = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf-8'));
+    examSettings = {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      courseModes: { ...(parsed.courseModes || {}) }
+    };
   }
 } catch (error) {
   console.error('Error loading exam_settings.json:', error);
+}
+
+function getCourseMode(courseName) {
+  if (!courseName) return 'practice';
+  return examSettings.courseModes?.[courseName] === 'exam' ? 'exam' : 'practice';
 }
 
 function saveSettingsToDisk() {
@@ -332,28 +343,33 @@ app.get('/api/exam/settings/public', (req, res) => {
 app.post('/api/exam/validate-entry', (req, res) => {
   const { cccd, examCode } = req.body || {};
   const cleanCccd = String(cccd || '').trim();
+  const student = cleanCccd ? studentsMap[cleanCccd] : null;
+  const courseMode = getCourseMode(student?.course);
 
-  if (examSettings.requireExamCode) {
-    const expected = String(examSettings.examCode || '').trim().toUpperCase();
-    const provided = String(examCode || '').trim().toUpperCase();
-    if (!provided || provided !== expected) {
-      return res.status(403).json({ error: 'Mã ca thi không đúng hoặc chưa được nhập!' });
+  // In 'practice' mode: free practice, no exam code & no attempt limit
+  if (courseMode === 'exam') {
+    if (examSettings.requireExamCode) {
+      const expected = String(examSettings.examCode || '').trim().toUpperCase();
+      const provided = String(examCode || '').trim().toUpperCase();
+      if (!provided || provided !== expected) {
+        return res.status(403).json({ error: 'Mã ca thi không đúng hoặc chưa được nhập!' });
+      }
+    }
+
+    if (examSettings.maxAttempts > 0 && cleanCccd) {
+      const usedExamAttempts = examHistory.filter(r => r.cccd === cleanCccd && r.examMode === 'exam').length;
+      if (usedExamAttempts >= examSettings.maxAttempts) {
+        return res.status(403).json({
+          error: `Học viên này đã sử dụng hết ${usedExamAttempts}/${examSettings.maxAttempts} lượt thi chính thức quy định!`
+        });
+      }
     }
   }
 
-  if (examSettings.maxAttempts > 0 && cleanCccd) {
-    const usedAttempts = examHistory.filter(r => r.cccd === cleanCccd).length;
-    if (usedAttempts >= examSettings.maxAttempts) {
-      return res.status(403).json({
-        error: `Học viên này đã sử dụng hết ${usedAttempts}/${examSettings.maxAttempts} lượt thi quy định!`
-      });
-    }
-  }
-
-  res.json({ ok: true });
+  res.json({ ok: true, courseMode });
 });
 
-// GET /api/admin/settings - Get full settings including examCode (Admin only)
+// GET /api/admin/settings - Get full settings including examCode & courseModes (Admin only)
 app.get('/api/admin/settings', requireAdmin, (req, res) => {
   res.json(examSettings);
 });
@@ -369,10 +385,26 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
     antiCheatTabSwitch: Boolean(body.antiCheatTabSwitch),
     maxViolations: Math.max(1, Math.min(10, parseInt(body.maxViolations) || 3)),
     maxAttempts: Math.max(0, Math.min(20, parseInt(body.maxAttempts) || 0)),
-    captureIntervalSec: Math.max(30, Math.min(600, parseInt(body.captureIntervalSec) || 240))
+    captureIntervalSec: Math.max(30, Math.min(600, parseInt(body.captureIntervalSec) || 240)),
+    courseModes: body.courseModes && typeof body.courseModes === 'object'
+      ? { ...body.courseModes }
+      : { ...(examSettings.courseModes || {}) }
   };
   saveSettingsToDisk();
   res.json({ success: true, settings: examSettings });
+});
+
+// PUT /api/admin/course-mode - Toggle a specific course between 'practice' and 'exam' (Admin only)
+app.put('/api/admin/course-mode', requireAdmin, (req, res) => {
+  const { course, mode } = req.body || {};
+  const cleanCourse = String(course || '').trim();
+  if (!cleanCourse || !['practice', 'exam'].includes(mode)) {
+    return res.status(400).json({ error: 'Tên khóa hoặc chế độ không hợp lệ!' });
+  }
+  if (!examSettings.courseModes) examSettings.courseModes = {};
+  examSettings.courseModes[cleanCourse] = mode;
+  saveSettingsToDisk();
+  res.json({ success: true, course: cleanCourse, mode, courseModes: examSettings.courseModes });
 });
 
 // ================= PHONE QR CAMERA VERIFICATION ROUTES =================
@@ -523,7 +555,7 @@ app.delete('/api/admin/results', requireAdmin, (req, res) => {
   res.json({ success: true, total: 0 });
 });
 
-// GET /api/students/cccd/:cccd - Lookup student by CCCD / CMT
+// GET /api/students/cccd/:cccd - Lookup student by CCCD / CMT + effective mode for their course
 app.get('/api/students/cccd/:cccd', (req, res) => {
   const cccd = String(req.params.cccd || '').trim();
   const student = studentsMap[cccd];
@@ -531,8 +563,22 @@ app.get('/api/students/cccd/:cccd', (req, res) => {
     return res.status(404).json({ error: `Không tìm thấy học viên có số CCCD ${cccd}` });
   }
   const config = EXAM_CONFIGS[student.rank] || EXAM_CONFIGS['B'];
+  const courseMode = getCourseMode(student.course);
+  const isOfficialExam = courseMode === 'exam';
+
   res.json({
     ...student,
+    courseMode,
+    effectiveSettings: {
+      courseMode,
+      requireExamCode: isOfficialExam && Boolean(examSettings.requireExamCode),
+      requireCameraVerify: isOfficialExam && Boolean(examSettings.requireCameraVerify),
+      minFaceMatchScore: Number(examSettings.minFaceMatchScore) || 70,
+      antiCheatTabSwitch: isOfficialExam && Boolean(examSettings.antiCheatTabSwitch),
+      maxViolations: Number(examSettings.maxViolations) || 3,
+      maxAttempts: isOfficialExam ? (Number(examSettings.maxAttempts) || 0) : 0,
+      captureIntervalSec: Number(examSettings.captureIntervalSec) || 240
+    },
     totalQuestions: config.total,
     durationMinutes: config.duration / 60,
     passScore: config.passScore
@@ -625,23 +671,26 @@ function shuffle(array) {
 app.post('/api/exam/generate', (req, res) => {
   const { rank, sbd, cccd, examCode, deviceId } = req.body;
   const cleanCccd = String(cccd || '').trim();
+  const student = cleanCccd ? studentsMap[cleanCccd] : null;
+  const courseMode = getCourseMode(student?.course);
 
-  // Enforce exam code if enabled by Admin
-  if (examSettings.requireExamCode) {
-    const expected = String(examSettings.examCode || '').trim().toUpperCase();
-    const provided = String(examCode || '').trim().toUpperCase();
-    if (!provided || provided !== expected) {
-      return res.status(403).json({ error: 'Mã ca thi không đúng hoặc chưa được nhập!' });
+  // Enforce exam code & max attempts ONLY in official 'exam' mode
+  if (courseMode === 'exam') {
+    if (examSettings.requireExamCode) {
+      const expected = String(examSettings.examCode || '').trim().toUpperCase();
+      const provided = String(examCode || '').trim().toUpperCase();
+      if (!provided || provided !== expected) {
+        return res.status(403).json({ error: 'Mã ca thi không đúng hoặc chưa được nhập!' });
+      }
     }
-  }
 
-  // Enforce max attempts if configured by Admin
-  if (examSettings.maxAttempts > 0 && cleanCccd) {
-    const usedAttempts = examHistory.filter(r => r.cccd === cleanCccd).length;
-    if (usedAttempts >= examSettings.maxAttempts) {
-      return res.status(403).json({
-        error: `Học viên này đã sử dụng hết ${usedAttempts}/${examSettings.maxAttempts} lượt thi quy định!`
-      });
+    if (examSettings.maxAttempts > 0 && cleanCccd) {
+      const usedExamAttempts = examHistory.filter(r => r.cccd === cleanCccd && r.examMode === 'exam').length;
+      if (usedExamAttempts >= examSettings.maxAttempts) {
+        return res.status(403).json({
+          error: `Học viên này đã sử dụng hết ${usedExamAttempts}/${examSettings.maxAttempts} lượt thi chính thức quy định!`
+        });
+      }
     }
   }
 
@@ -798,8 +847,10 @@ app.post('/api/exam/submit', (req, res) => {
 
   const studentFromMap = cccd ? studentsMap[String(cccd).trim()] : null;
   const cleanCccd = cccd || studentFromMap?.cccd || '';
+  const resolvedCourse = course || studentFromMap?.course || 'THI KẾT THÚC MÔN LÝ THUYẾT';
+  const examMode = getCourseMode(resolvedCourse);
   const prevAttempts = cleanCccd
-    ? examHistory.filter(r => r.cccd === cleanCccd).length
+    ? examHistory.filter(r => r.cccd === cleanCccd && (r.examMode || 'exam') === examMode).length
     : 0;
 
   // Clear active exam session on submit
@@ -833,10 +884,11 @@ app.post('/api/exam/submit', (req, res) => {
     submittedAt: submittedIso,
     durationSecondsUsed,
     attemptNumber: prevAttempts + 1,
+    examMode,
     cccd: cleanCccd,
     studentName: studentName || studentFromMap?.name || `THÍ SINH SỐ ${sbd || 2}`,
     dob: dob || studentFromMap?.dob || '',
-    course: course || studentFromMap?.course || 'THI KẾT THÚC MÔN LÝ THUYẾT',
+    course: resolvedCourse,
     sbd: sbd || studentFromMap?.sbd || 2,
     rank,
     totalQuestions: questionIds.length,
