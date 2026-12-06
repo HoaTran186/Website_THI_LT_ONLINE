@@ -1,11 +1,14 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { User, ZoomIn, AlertOctagon } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { User, ZoomIn, AlertOctagon, ShieldAlert, Camera } from 'lucide-react';
+import { captureVideoFrameToJpeg } from '../utils/deviceFingerprint';
 
 export default function ExamScreen({
   examData,
   rank,
   sbd,
   candidateInfo,
+  antiCheatSettings,
+  verifyData,
   onFinishExam,
   onOpenImageModal,
   onExitEarly
@@ -17,7 +20,223 @@ export default function ExamScreen({
   const [timeLeft, setTimeLeft] = useState(examData?.durationSeconds || 20 * 60);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
 
+  // Anti-cheat & Proctoring state
+  const [violations, setViolations] = useState([]);
+  const [violationAlert, setViolationAlert] = useState(null); // { count, max, message }
+  const [webcamActive, setWebcamActive] = useState(false);
+
+  const answersRef = useRef({});
+  const violationsRef = useRef([]);
+  const snapshotsRef = useRef(
+    verifyData?.verifyPhoto
+      ? [{
+          time: new Date().toISOString(),
+          photo: verifyData.verifyPhoto,
+          label: verifyData.verifyMethod === 'phone_qr' ? 'Xác thực qua QR điện thoại (Đầu giờ)' : 'Xác thực Webcam (Đầu giờ)'
+        }]
+      : []
+  );
+  const finishedRef = useRef(false);
+  const lastViolationTsRef = useRef(0);
+  const hiddenVideoRef = useRef(null);
+  const webcamStreamRef = useRef(null);
+
+  useEffect(() => {
+    answersRef.current = answers;
+  }, [answers]);
+
   const currentQuestion = questions[currentIndex] || null;
+  const maxViolations = antiCheatSettings?.maxViolations || 3;
+
+  const stopProctorWebcam = useCallback(() => {
+    if (webcamStreamRef.current) {
+      webcamStreamRef.current.getTracks().forEach(t => t.stop());
+      webcamStreamRef.current = null;
+    }
+    setWebcamActive(false);
+  }, []);
+
+  const submitFinalExam = useCallback((reason = '') => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+
+    // Take one final snapshot right before stopping webcam
+    if (webcamStreamRef.current && hiddenVideoRef.current && snapshotsRef.current.length < 6) {
+      const snap = captureVideoFrameToJpeg(hiddenVideoRef.current, 320, 0.68);
+      if (snap) {
+        snapshotsRef.current = [
+          ...snapshotsRef.current,
+          { time: new Date().toISOString(), photo: snap, label: 'Ảnh Webcam (Lúc nộp bài)' }
+        ];
+      }
+    }
+
+    stopProctorWebcam();
+    setShowConfirmModal(false);
+    setViolationAlert(null);
+
+    onFinishExam(answersRef.current, questions.map(q => q.id), {
+      violations: violationsRef.current,
+      webcamSnapshots: snapshotsRef.current,
+      autoSubmittedReason: reason
+    });
+  }, [onFinishExam, questions, stopProctorWebcam]);
+
+  // 1. Silent periodic Webcam proctoring snapshots during exam (when PC webcam was used)
+  useEffect(() => {
+    if (verifyData?.verifyMethod !== 'webcam') return;
+    let captureInterval = null;
+    let cancelled = false;
+
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 360 } },
+        audio: false
+      }).then(stream => {
+        if (cancelled) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
+        webcamStreamRef.current = stream;
+        setWebcamActive(true);
+        if (hiddenVideoRef.current) {
+          hiddenVideoRef.current.srcObject = stream;
+          hiddenVideoRef.current.play().catch(() => {});
+        }
+
+        const intervalMs = Math.max(45, antiCheatSettings?.captureIntervalSec || 240) * 1000;
+        captureInterval = setInterval(() => {
+          if (finishedRef.current || snapshotsRef.current.length >= 5) return;
+          const snap = captureVideoFrameToJpeg(hiddenVideoRef.current, 320, 0.65);
+          if (snap) {
+            snapshotsRef.current = [
+              ...snapshotsRef.current,
+              { time: new Date().toISOString(), photo: snap, label: `Ảnh Webcam giám sát (#${snapshotsRef.current.length})` }
+            ];
+          }
+        }, intervalMs);
+      }).catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+      if (captureInterval) clearInterval(captureInterval);
+      stopProctorWebcam();
+    };
+  }, [verifyData?.verifyMethod, antiCheatSettings?.captureIntervalSec, stopProctorWebcam]);
+
+  // 2. Anti-cheat: Detect tab switch, window blur, fullscreen exit & block copy/right-click/F12
+  useEffect(() => {
+    if (!antiCheatSettings?.antiCheatTabSwitch) return;
+
+    const recordViolation = (type, message) => {
+      if (finishedRef.current) return;
+      const now = Date.now();
+      // 2.5s cooldown so a single Alt+Tab doesn't trigger both blur & visibilitychange simultaneously
+      if (now - lastViolationTsRef.current < 2500) return;
+      lastViolationTsRef.current = now;
+
+      // Capture immediate evidence photo if webcam is active
+      if (webcamStreamRef.current && hiddenVideoRef.current && snapshotsRef.current.length < 6) {
+        const snap = captureVideoFrameToJpeg(hiddenVideoRef.current, 320, 0.68);
+        if (snap) {
+          snapshotsRef.current = [
+            ...snapshotsRef.current,
+            { time: new Date().toISOString(), photo: snap, label: `Ảnh lúc vi phạm: ${message}` }
+          ];
+        }
+      }
+
+      const entry = { time: new Date().toISOString(), type, message };
+      const next = [...violationsRef.current, entry];
+      violationsRef.current = next;
+      setViolations(next);
+
+      if (next.length >= maxViolations) {
+        submitFinalExam(`Tự động thu bài do vi phạm quy chế thi ${next.length}/${maxViolations} lần (${message})`);
+      } else {
+        setViolationAlert({
+          count: next.length,
+          max: maxViolations,
+          message
+        });
+      }
+    };
+
+    // Give 2.5s grace period right after entering exam for fullscreen transition
+    const startGrace = Date.now() + 2500;
+
+    const onVisibilityChange = () => {
+      if (Date.now() < startGrace) return;
+      if (document.hidden) {
+        recordViolation('tab_switch', 'Chuyển sang tab hoặc ứng dụng khác');
+      }
+    };
+
+    const onWindowBlur = () => {
+      if (Date.now() < startGrace) return;
+      recordViolation('window_blur', 'Rời khỏi cửa sổ phòng thi');
+    };
+
+    const onFullscreenChange = () => {
+      if (Date.now() < startGrace) return;
+      if (!document.fullscreenElement && !finishedRef.current) {
+        recordViolation('exit_fullscreen', 'Thoát chế độ toàn màn hình');
+      }
+    };
+
+    const onContextMenu = (e) => e.preventDefault();
+    const onCopyCut = (e) => e.preventDefault();
+    const onBlockDevKeys = (e) => {
+      if (
+        e.key === 'F12' ||
+        (e.ctrlKey && e.shiftKey && ['I', 'J', 'C'].includes(e.key.toUpperCase())) ||
+        (e.ctrlKey && ['C', 'U', 'P'].includes(e.key.toUpperCase()))
+      ) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', onWindowBlur);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('contextmenu', onContextMenu);
+    document.addEventListener('copy', onCopyCut);
+    document.addEventListener('cut', onCopyCut);
+    window.addEventListener('keydown', onBlockDevKeys);
+
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('contextmenu', onContextMenu);
+      document.removeEventListener('copy', onCopyCut);
+      document.removeEventListener('cut', onCopyCut);
+      window.removeEventListener('keydown', onBlockDevKeys);
+    };
+  }, [antiCheatSettings?.antiCheatTabSwitch, maxViolations, submitFinalExam]);
+
+  // 3. Single Active Session check (detects if same CCCD logs in on another PC)
+  useEffect(() => {
+    const cccd = candidateInfo?.cccd;
+    const examSessionId = examData?.examSessionId;
+    if (!cccd || !examSessionId) return;
+
+    const timer = setInterval(async () => {
+      if (finishedRef.current) return;
+      try {
+        const res = await fetch(`/api/exam/session-check/${encodeURIComponent(cccd)}/${encodeURIComponent(examSessionId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.valid === false) {
+          clearInterval(timer);
+          submitFinalExam(data.reason || 'Phát hiện đăng nhập trùng CCCD trên thiết bị khác');
+        }
+      } catch {}
+    }, 12000);
+
+    return () => clearInterval(timer);
+  }, [candidateInfo?.cccd, examData?.examSessionId, submitFinalExam]);
 
   // Countdown timer
   useEffect(() => {
@@ -124,8 +343,7 @@ export default function ExamScreen({
       setShowConfirmModal(true);
       return;
     }
-    setShowConfirmModal(false);
-    onFinishExam(answers, questions.map(q => q.id));
+    submitFinalExam('');
   };
 
   const answeredCount = Object.keys(answers).filter(id => (answers[id] || []).length > 0).length;
@@ -174,6 +392,8 @@ export default function ExamScreen({
     }}>
       {/* Top golden border line */}
       <div style={{ height: '4px', background: '#f5ba14', width: '100%', flexShrink: 0 }} />
+      {/* Hidden video element for periodic proctoring snapshots */}
+      <video ref={hiddenVideoRef} muted playsInline style={{ display: 'none' }} />
 
       {/* Main Examination Frame */}
       <div style={{
@@ -357,8 +577,18 @@ export default function ExamScreen({
                 </div>
 
                 <div style={{ fontSize: '13px', lineHeight: 1.6, color: '#000' }}>
-                  <div style={{ fontSize: '11px', color: '#333' }}>
-                    {candidateInfo?.cccd ? `CCCD: ${candidateInfo.cccd}` : 'Thông tin thí sinh'}
+                  <div style={{ fontSize: '11px', color: '#333', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span>{candidateInfo?.cccd ? `CCCD: ${candidateInfo.cccd}` : 'Thông tin thí sinh'}</span>
+                    {webcamActive && (
+                      <span style={{ color: '#15803d', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                        <Camera size={11} /> Giám sát Bật
+                      </span>
+                    )}
+                    {violations.length > 0 && (
+                      <span style={{ color: '#dc2626', fontWeight: 800 }}>
+                        ⚠ Vi phạm: {violations.length}/{maxViolations}
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontWeight: 800 }}>
                     SBD: {sbd || 2} &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Hạng: {rank}
@@ -645,6 +875,55 @@ export default function ExamScreen({
                 }}
               >
                 Đồng ý nộp bài
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Anti-Cheat Violation Warning Modal */}
+      {violationAlert && (
+        <div className="modal-overlay" style={{ zIndex: 2000 }}>
+          <div className="modal-content" style={{ maxWidth: '480px', border: '3px solid #dc2626' }}>
+            <div className="modal-header" style={{ background: '#dc2626' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <ShieldAlert size={20} />
+                CẢNH BÁO VI PHẠM QUY CHẾ THI ({violationAlert.count}/{violationAlert.max})
+              </span>
+            </div>
+            <div className="modal-body" style={{ textAlign: 'center' }}>
+              <ShieldAlert size={52} color="#dc2626" style={{ margin: '0 auto 10px' }} />
+              <h3 style={{ fontSize: '17px', color: '#991b1b', marginBottom: '8px' }}>
+                Hệ thống phát hiện: {violationAlert.message}
+              </h3>
+              <p style={{ fontSize: '14px', color: '#334155', lineHeight: 1.5 }}>
+                Hành động này đã được <strong>ghi nhận vào hồ sơ bài thi</strong> gửi về Hội đồng sát hạch.
+                Nếu vi phạm đủ <strong>{violationAlert.max} lần</strong>, hệ thống sẽ <strong>tự động thu bài ngay lập tức</strong>!
+              </p>
+            </div>
+            <div className="modal-footer" style={{ justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={async () => {
+                  setViolationAlert(null);
+                  try {
+                    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                      await document.documentElement.requestFullscreen();
+                    }
+                  } catch {}
+                }}
+                style={{
+                  background: '#005090',
+                  color: '#fff',
+                  border: 'none',
+                  padding: '10px 24px',
+                  borderRadius: '6px',
+                  fontWeight: 800,
+                  fontSize: '14px',
+                  cursor: 'pointer'
+                }}
+              >
+                Quay lại Toàn Màn Hình &amp; Tiếp tục thi
               </button>
             </div>
           </div>

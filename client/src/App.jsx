@@ -7,8 +7,10 @@ import ExamReview from './components/ExamReview';
 import StudyScreen from './components/StudyScreen';
 import AdminScreen from './components/AdminScreen';
 import AdminLoginModal from './components/AdminLoginModal';
+import PhoneVerifyScreen from './components/PhoneVerifyScreen';
 import HelpModal from './components/HelpModal';
 import ImageLightboxModal from './components/ImageLightboxModal';
+import { getDeviceId } from './utils/deviceFingerprint';
 
 export default function App() {
   const [currentTab, setCurrentTab] = useState('exam');
@@ -16,6 +18,8 @@ export default function App() {
   const [rank, setRank] = useState('B');
   const [candidateInfo, setCandidateInfo] = useState(null);
   const [examStartedAt, setExamStartedAt] = useState(null);
+  const [antiCheatSettings, setAntiCheatSettings] = useState(null);
+  const [verifyData, setVerifyData] = useState(null);
   const [examData, setExamData] = useState(null);
   const [examState, setExamState] = useState('login'); // 'login' | 'taking' | 'result' | 'review'
   const [examResult, setExamResult] = useState(null);
@@ -23,12 +27,18 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isAdminRoute, setIsAdminRoute] = useState(() => window.location.pathname.toLowerCase().startsWith('/admin'));
+  const [verifyRouteToken, setVerifyRouteToken] = useState(() => {
+    const m = window.location.pathname.match(/^\/verify\/([a-zA-Z0-9_-]+)/i);
+    return m ? m[1] : '';
+  });
   const [adminToken, setAdminToken] = useState(() => sessionStorage.getItem('admin_token') || '');
 
-  // Track browser navigation between / and /admin
+  // Track browser navigation between /, /admin, /verify/:token
   useEffect(() => {
     const onPopState = () => {
       setIsAdminRoute(window.location.pathname.toLowerCase().startsWith('/admin'));
+      const m = window.location.pathname.match(/^\/verify\/([a-zA-Z0-9_-]+)/i);
+      setVerifyRouteToken(m ? m[1] : '');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -96,12 +106,18 @@ export default function App() {
     }
   };
 
-  // Start exam from Login screen with SBD/CCCD, Rank, and full candidate info
-  const handleStartExam = async (chosenSbd, chosenRank, info = null) => {
+  // Start exam from Login screen with SBD/CCCD, Rank, candidate info & proctor options
+  const handleStartExam = async (chosenSbd, chosenRank, info = null, options = {}) => {
     setSbd(chosenSbd);
     setRank(chosenRank);
     setCandidateInfo(info);
     setExamStartedAt(new Date().toISOString());
+    setAntiCheatSettings(options.antiCheatSettings || null);
+    setVerifyData({
+      verifyPhoto: options.verifyPhoto || null,
+      verifyMethod: options.verifyMethod || 'none',
+      verifyToken: options.verifyToken || ''
+    });
     setLoading(true);
 
     // Automatically enter fullscreen when starting the exam (per user requirement)
@@ -111,9 +127,21 @@ export default function App() {
       const res = await fetch('/api/exam/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sbd: chosenSbd, rank: chosenRank })
+        body: JSON.stringify({
+          sbd: chosenSbd,
+          rank: chosenRank,
+          cccd: info?.cccd || '',
+          examCode: options.examCode || '',
+          deviceId: getDeviceId()
+        })
       });
       const data = await res.json();
+      if (!res.ok) {
+        await exitFullscreen();
+        alert(data.error || 'Không thể bắt đầu bài thi!');
+        setExamState('login');
+        return;
+      }
       setExamData(data);
       setExamState('taking');
       setExamResult(null);
@@ -125,7 +153,7 @@ export default function App() {
   };
 
   // Submit completed exam
-  const handleFinishExam = async (answers, questionIds) => {
+  const handleFinishExam = async (answers, questionIds, proctorData = {}) => {
     // Automatically exit fullscreen when exam ends (per user requirement)
     await exitFullscreen();
 
@@ -141,6 +169,12 @@ export default function App() {
           dob: candidateInfo?.dob || '',
           course: candidateInfo?.course || '',
           startedAt: examStartedAt || new Date().toISOString(),
+          deviceId: getDeviceId(),
+          verifyToken: verifyData?.verifyToken || '',
+          verifyMethod: verifyData?.verifyMethod || 'none',
+          webcamSnapshots: proctorData.webcamSnapshots || [],
+          violations: proctorData.violations || [],
+          autoSubmittedReason: proctorData.autoSubmittedReason || '',
           answers,
           questionIds
         })
@@ -160,6 +194,11 @@ export default function App() {
     setExamState('login');
     setExamResult(null);
   };
+
+  // ================= PHONE QR VERIFICATION ROUTE (/verify/:token) =================
+  if (verifyRouteToken) {
+    return <PhoneVerifyScreen token={verifyRouteToken} />;
+  }
 
   // ================= COMPLETELY SEPARATE ADMIN FLOW (/admin) =================
   if (isAdminRoute) {
@@ -233,6 +272,8 @@ export default function App() {
               rank={rank}
               sbd={sbd}
               candidateInfo={candidateInfo}
+              antiCheatSettings={antiCheatSettings}
+              verifyData={verifyData}
               onFinishExam={handleFinishExam}
               onOpenImageModal={(url) => setLightboxImage(url)}
               onExitEarly={handleReturnToLogin}

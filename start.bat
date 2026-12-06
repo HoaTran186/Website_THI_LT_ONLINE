@@ -1,19 +1,19 @@
 @echo off
-chcp 65001 > nul
-title HỆ THỐNG SÁT HẠCH LÝ THUYẾT GPLX (600 CÂU HỎI)
+cd /d "%~dp0"
+title HE THONG SAT HACH LY THUYET GPLX (600 CAU HOI)
 echo =================================================================
-echo   ĐANG KHỞI CHẠY HỆ THỐNG SÁT HẠCH LÝ THUYẾT LÁI XE ONLINE...
-echo   Giao diện mô phỏng chuẩn phần mềm Cục Đường Bộ Việt Nam
+echo   DANG KHOI CHAY HE THONG SAT HACH LY THUYET LAI XE ONLINE...
+echo   Trung Tam GDNN Dao Tao va Sat Hach Lai Xe Song Tien
 echo =================================================================
 echo.
 
 node -v >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [LỖI] Máy tính của bạn chưa cài đặt Node.js hoặc chưa cấu hình PATH!
-    echo Vui lòng cài đặt Node.js từ https://nodejs.org/ trước khi chạy.
+if errorlevel 1 (
+    echo [LOI] May tinh cua ban chua cai dat Node.js hoac chua cau hinh PATH!
+    echo Vui long cai dat Node.js tu https://nodejs.org/ truoc khi chay.
     echo.
     pause
-    exit /b
+    exit /b 1
 )
 
 node run.js

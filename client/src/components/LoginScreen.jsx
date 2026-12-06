@@ -1,11 +1,33 @@
-import React, { useState } from 'react';
-import { User } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { User, KeyRound } from 'lucide-react';
+import CameraVerifyModal from './CameraVerifyModal';
 
 export default function LoginScreen({ onStartExam, onReviewLastExam, hasPreviousResult }) {
   const [cccdInput, setCccdInput] = useState('');
+  const [examCodeInput, setExamCodeInput] = useState('');
   const [checkedInfo, setCheckedInfo] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [checking, setChecking] = useState(false);
+  const [publicSettings, setPublicSettings] = useState({
+    requireExamCode: false,
+    requireCameraVerify: true,
+    antiCheatTabSwitch: true,
+    maxViolations: 3,
+    maxAttempts: 0,
+    captureIntervalSec: 240
+  });
+  const [showCameraModal, setShowCameraModal] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/exam/settings/public')
+      .then(res => res.json())
+      .then(data => {
+        if (data && typeof data === 'object') {
+          setPublicSettings(prev => ({ ...prev, ...data }));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Handle "Kiểm tra thông tin thí sinh" (Chỉ cho phép học viên có trong danh sách BC1)
   const handleCheckInfo = async () => {
@@ -47,14 +69,59 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
     }
   };
 
-  // Bước 3: Vào thi (chỉ mở khóa sau khi kiểm tra thông tin thành công)
-  const handleEnterExam = () => {
+  // Bước 3: Vào thi (kiểm tra mã ca thi / lượt thi -> xác thực Camera/QR nếu bật -> vào thi)
+  const handleEnterExam = async () => {
     if (!checkedInfo) {
       setErrorMsg('Vui lòng nhấn "Kiểm tra thông tin thí sinh" trước khi vào thi!');
       return;
     }
 
-    onStartExam(checkedInfo.sbd, checkedInfo.rank, checkedInfo);
+    setErrorMsg('');
+
+    // Validate exam code & attempt limits on server
+    try {
+      const res = await fetch('/api/exam/validate-entry', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cccd: checkedInfo.cccd,
+          examCode: examCodeInput.trim()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Không đủ điều kiện vào thi!');
+        return;
+      }
+    } catch {
+      setErrorMsg('Lỗi kết nối máy chủ khi kiểm tra điều kiện vào thi!');
+      return;
+    }
+
+    // If camera verification (Webcam / QR Phone) is required -> show modal first
+    if (publicSettings.requireCameraVerify) {
+      setShowCameraModal(true);
+      return;
+    }
+
+    onStartExam(checkedInfo.sbd, checkedInfo.rank, checkedInfo, {
+      examCode: examCodeInput.trim(),
+      verifyPhoto: null,
+      verifyMethod: 'none',
+      verifyToken: '',
+      antiCheatSettings: publicSettings
+    });
+  };
+
+  const handleCameraVerified = ({ photo, verifyMethod, verifyToken }) => {
+    setShowCameraModal(false);
+    onStartExam(checkedInfo.sbd, checkedInfo.rank, checkedInfo, {
+      examCode: examCodeInput.trim(),
+      verifyPhoto: photo,
+      verifyMethod,
+      verifyToken,
+      antiCheatSettings: publicSettings
+    });
   };
 
   return (
@@ -281,6 +348,42 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
                 autoFocus
               />
             </div>
+
+            {/* Optional Row 4: Mã ca thi (only shown when Admin enables requireExamCode) */}
+            {publicSettings.requireExamCode && (
+              <>
+                <label style={{ fontWeight: 800, color: '#991b1b', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <KeyRound size={14} />
+                  <span>Mã ca thi:</span>
+                </label>
+                <div style={{ gridColumn: '2 / 4', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <input
+                    type="text"
+                    value={examCodeInput}
+                    onChange={(e) => {
+                      setExamCodeInput(e.target.value.toUpperCase());
+                      setErrorMsg('');
+                    }}
+                    placeholder="Nhập mã ca thi do giám thị cung cấp..."
+                    style={{
+                      width: '260px',
+                      padding: '6px 12px',
+                      fontSize: '14px',
+                      fontWeight: 800,
+                      color: '#991b1b',
+                      border: '2px solid #dc2626',
+                      borderRadius: '2px',
+                      background: '#fff5f5',
+                      outline: 'none',
+                      textTransform: 'uppercase'
+                    }}
+                  />
+                  <span style={{ fontSize: '12px', color: '#64748b', fontStyle: 'italic' }}>
+                    (Bắt buộc)
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Error Message Notice */}
@@ -508,6 +611,15 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
           </button>
         </div>
       </div>
+
+      {/* Camera / Phone QR Verification Modal */}
+      {showCameraModal && checkedInfo && (
+        <CameraVerifyModal
+          candidateInfo={checkedInfo}
+          onVerified={handleCameraVerified}
+          onCancel={() => setShowCameraModal(false)}
+        />
+      )}
     </div>
   );
 }

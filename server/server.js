@@ -19,6 +19,7 @@ const DATA_FILE = path.join(__dirname, '..', 'data', 'questions.json');
 const IMAGES_DIR = path.join(__dirname, '..', 'data', 'images');
 const STUDENTS_FILE = path.join(__dirname, '..', 'data', 'students.json');
 const HISTORY_FILE = path.join(__dirname, '..', 'data', 'exam_history.json');
+const SETTINGS_FILE = path.join(__dirname, '..', 'data', 'exam_settings.json');
 const CLIENT_DIST = path.join(__dirname, '..', 'client', 'dist');
 
 // Serve static question images
@@ -77,6 +78,58 @@ function saveHistoryToDisk() {
   } catch (err) {
     console.error('Error saving exam_history.json:', err);
   }
+}
+
+// Anti-cheat & Exam settings (configurable by Admin)
+const DEFAULT_SETTINGS = {
+  requireExamCode: false,
+  examCode: 'ST2026',
+  requireCameraVerify: true,
+  antiCheatTabSwitch: true,
+  maxViolations: 3,
+  maxAttempts: 0, // 0 = unlimited
+  captureIntervalSec: 240 // periodic silent snapshot every 4 mins
+};
+
+let examSettings = { ...DEFAULT_SETTINGS };
+try {
+  if (fs.existsSync(SETTINGS_FILE)) {
+    examSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf-8')) };
+  }
+} catch (error) {
+  console.error('Error loading exam_settings.json:', error);
+}
+
+function saveSettingsToDisk() {
+  try {
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(examSettings, null, 2), 'utf-8');
+  } catch (err) {
+    console.error('Error saving exam_settings.json:', err);
+  }
+}
+
+// In-memory Phone QR verification sessions (token -> session)
+const verifySessions = new Map();
+// Cleanup expired verify sessions (> 60 minutes)
+setInterval(() => {
+  const cutoff = Date.now() - 60 * 60 * 1000;
+  for (const [token, sess] of verifySessions.entries()) {
+    if (sess.createdAt < cutoff) verifySessions.delete(token);
+  }
+}, 10 * 60 * 1000);
+
+// In-memory single active exam session per CCCD (cccd -> { examSessionId, deviceId, startedAt })
+const activeExamSessions = new Map();
+
+// Helper to compute duplicate device warnings across examHistory
+function computeDeviceCccdMap() {
+  const map = {};
+  examHistory.forEach(r => {
+    if (!r.deviceId || !r.cccd) return;
+    if (!map[r.deviceId]) map[r.deviceId] = new Set();
+    map[r.deviceId].add(r.cccd);
+  });
+  return map;
 }
 
 // Admin authentication
@@ -261,10 +314,169 @@ app.delete('/api/students', requireAdmin, (req, res) => {
   res.json({ success: true, totalCount: 0 });
 });
 
+// GET /api/exam/settings/public - Public anti-cheat flags (does NOT expose secret examCode)
+app.get('/api/exam/settings/public', (req, res) => {
+  res.json({
+    requireExamCode: Boolean(examSettings.requireExamCode),
+    requireCameraVerify: Boolean(examSettings.requireCameraVerify),
+    antiCheatTabSwitch: Boolean(examSettings.antiCheatTabSwitch),
+    maxViolations: Number(examSettings.maxViolations) || 3,
+    maxAttempts: Number(examSettings.maxAttempts) || 0,
+    captureIntervalSec: Number(examSettings.captureIntervalSec) || 240
+  });
+});
+
+// POST /api/exam/validate-entry - Validate exam code & maxAttempts before camera verify / exam start
+app.post('/api/exam/validate-entry', (req, res) => {
+  const { cccd, examCode } = req.body || {};
+  const cleanCccd = String(cccd || '').trim();
+
+  if (examSettings.requireExamCode) {
+    const expected = String(examSettings.examCode || '').trim().toUpperCase();
+    const provided = String(examCode || '').trim().toUpperCase();
+    if (!provided || provided !== expected) {
+      return res.status(403).json({ error: 'Mã ca thi không đúng hoặc chưa được nhập!' });
+    }
+  }
+
+  if (examSettings.maxAttempts > 0 && cleanCccd) {
+    const usedAttempts = examHistory.filter(r => r.cccd === cleanCccd).length;
+    if (usedAttempts >= examSettings.maxAttempts) {
+      return res.status(403).json({
+        error: `Học viên này đã sử dụng hết ${usedAttempts}/${examSettings.maxAttempts} lượt thi quy định!`
+      });
+    }
+  }
+
+  res.json({ ok: true });
+});
+
+// GET /api/admin/settings - Get full settings including examCode (Admin only)
+app.get('/api/admin/settings', requireAdmin, (req, res) => {
+  res.json(examSettings);
+});
+
+// PUT /api/admin/settings - Update settings (Admin only)
+app.put('/api/admin/settings', requireAdmin, (req, res) => {
+  const body = req.body || {};
+  examSettings = {
+    requireExamCode: Boolean(body.requireExamCode),
+    examCode: String(body.examCode || 'ST2026').trim().toUpperCase() || 'ST2026',
+    requireCameraVerify: Boolean(body.requireCameraVerify),
+    antiCheatTabSwitch: Boolean(body.antiCheatTabSwitch),
+    maxViolations: Math.max(1, Math.min(10, parseInt(body.maxViolations) || 3)),
+    maxAttempts: Math.max(0, Math.min(20, parseInt(body.maxAttempts) || 0)),
+    captureIntervalSec: Math.max(30, Math.min(600, parseInt(body.captureIntervalSec) || 240))
+  };
+  saveSettingsToDisk();
+  res.json({ success: true, settings: examSettings });
+});
+
+// ================= PHONE QR CAMERA VERIFICATION ROUTES =================
+// POST /api/verify/session - Create a phone QR verification session
+app.post('/api/verify/session', (req, res) => {
+  const { cccd, studentName, rank } = req.body || {};
+  const token = crypto.randomBytes(12).toString('hex');
+  verifySessions.set(token, {
+    token,
+    cccd: String(cccd || '').trim(),
+    studentName: String(studentName || '').trim(),
+    rank: String(rank || 'B').trim(),
+    status: 'pending',
+    photo: null,
+    snapshots: [],
+    createdAt: Date.now()
+  });
+  res.json({ token });
+});
+
+// GET /api/verify/session/:token - Poll or read session details
+app.get('/api/verify/session/:token', (req, res) => {
+  const sess = verifySessions.get(req.params.token);
+  if (!sess) {
+    return res.status(404).json({ error: 'Phiên xác thực đã hết hạn hoặc không tồn tại!' });
+  }
+  res.json({
+    token: sess.token,
+    cccd: sess.cccd,
+    studentName: sess.studentName,
+    rank: sess.rank,
+    status: sess.status,
+    photo: sess.photo,
+    snapshotsCount: sess.snapshots.length
+  });
+});
+
+// POST /api/verify/session/:token/photo - Upload captured selfie/snapshot from phone
+app.post('/api/verify/session/:token/photo', (req, res) => {
+  const sess = verifySessions.get(req.params.token);
+  if (!sess) {
+    return res.status(404).json({ error: 'Phiên xác thực đã hết hạn hoặc không tồn tại!' });
+  }
+  const { photo, isSnapshot = false, label } = req.body || {};
+  if (!photo || typeof photo !== 'string' || !photo.startsWith('data:image/')) {
+    return res.status(400).json({ error: 'Dữ liệu ảnh không hợp lệ!' });
+  }
+
+  if (!isSnapshot) {
+    sess.photo = photo;
+    sess.status = 'verified';
+    sess.verifiedAt = new Date().toISOString();
+    // Also record initial photo as first snapshot
+    if (sess.snapshots.length === 0) {
+      sess.snapshots.push({
+        time: sess.verifiedAt,
+        photo,
+        label: label || 'Xác thực qua QR điện thoại (Đầu giờ)'
+      });
+    }
+  } else {
+    if (sess.snapshots.length < 6) {
+      sess.snapshots.push({
+        time: new Date().toISOString(),
+        photo,
+        label: label || 'Ảnh giám sát điện thoại (Trong lúc thi)'
+      });
+    }
+  }
+
+  res.json({ success: true, status: sess.status, snapshotsCount: sess.snapshots.length });
+});
+
+// GET /api/exam/session-check/:cccd/:examSessionId - Verify single active exam session
+app.get('/api/exam/session-check/:cccd/:examSessionId', (req, res) => {
+  const cccd = String(req.params.cccd || '').trim();
+  const examSessionId = String(req.params.examSessionId || '').trim();
+  if (!cccd) return res.json({ valid: true });
+  const active = activeExamSessions.get(cccd);
+  if (active && active.examSessionId !== examSessionId) {
+    return res.json({
+      valid: false,
+      reason: 'Số CCCD này vừa đăng nhập làm bài trên một thiết bị khác!'
+    });
+  }
+  res.json({ valid: true });
+});
+
 // GET /api/admin/results - Get all student exam submissions (Admin only)
 app.get('/api/admin/results', requireAdmin, (req, res) => {
-  // Return summary list (without heavy details array) for fast table rendering
-  const summaries = examHistory.map(({ details, ...summary }) => summary);
+  const deviceMap = computeDeviceCccdMap();
+  const summaries = examHistory.map(({ details, snapshots, ...summary }) => {
+    const otherCccds = summary.deviceId && deviceMap[summary.deviceId]
+      ? [...deviceMap[summary.deviceId]].filter(c => c !== summary.cccd)
+      : [];
+    const dur = typeof summary.durationSecondsUsed === 'number' ? summary.durationSecondsUsed : null;
+    const suspiciousFast = dur !== null && dur < (summary.totalQuestions || 30) * 3.5;
+
+    return {
+      ...summary,
+      violationsCount: Array.isArray(summary.violations) ? summary.violations.length : 0,
+      snapshotsCount: Array.isArray(snapshots) ? snapshots.length : 0,
+      firstSnapshot: Array.isArray(snapshots) && snapshots[0] ? snapshots[0].photo : null,
+      duplicateDeviceCccds: otherCccds,
+      suspiciousFast
+    };
+  });
   res.json({
     total: summaries.length,
     results: summaries
@@ -278,10 +490,19 @@ app.get('/api/admin/results/:id', requireAdmin, (req, res) => {
     return res.status(404).json({ error: 'Không tìm thấy bài làm này!' });
   }
   const student = record.cccd ? studentsMap[String(record.cccd).trim()] : null;
+  const deviceMap = computeDeviceCccdMap();
+  const duplicateDeviceCccds = record.deviceId && deviceMap[record.deviceId]
+    ? [...deviceMap[record.deviceId]].filter(c => c !== record.cccd)
+    : [];
+  const dur = typeof record.durationSecondsUsed === 'number' ? record.durationSecondsUsed : null;
+  const suspiciousFast = dur !== null && dur < (record.totalQuestions || 30) * 3.5;
+
   res.json({
     ...record,
     dob: record.dob || student?.dob || '',
-    photo: student?.photo || null
+    photo: student?.photo || null,
+    duplicateDeviceCccds,
+    suspiciousFast
   });
 });
 
@@ -399,9 +620,39 @@ function shuffle(array) {
 
 // POST /api/exam/generate
 app.post('/api/exam/generate', (req, res) => {
-  const { rank, sbd } = req.body;
+  const { rank, sbd, cccd, examCode, deviceId } = req.body;
+  const cleanCccd = String(cccd || '').trim();
+
+  // Enforce exam code if enabled by Admin
+  if (examSettings.requireExamCode) {
+    const expected = String(examSettings.examCode || '').trim().toUpperCase();
+    const provided = String(examCode || '').trim().toUpperCase();
+    if (!provided || provided !== expected) {
+      return res.status(403).json({ error: 'Mã ca thi không đúng hoặc chưa được nhập!' });
+    }
+  }
+
+  // Enforce max attempts if configured by Admin
+  if (examSettings.maxAttempts > 0 && cleanCccd) {
+    const usedAttempts = examHistory.filter(r => r.cccd === cleanCccd).length;
+    if (usedAttempts >= examSettings.maxAttempts) {
+      return res.status(403).json({
+        error: `Học viên này đã sử dụng hết ${usedAttempts}/${examSettings.maxAttempts} lượt thi quy định!`
+      });
+    }
+  }
+
   const actualRank = (rank && EXAM_CONFIGS[rank]) ? rank : (sbd ? getRankFromSBD(parseInt(sbd)) : 'B');
   const config = EXAM_CONFIGS[actualRank] || EXAM_CONFIGS['B'];
+
+  const examSessionId = crypto.randomBytes(10).toString('hex');
+  if (cleanCccd) {
+    activeExamSessions.set(cleanCccd, {
+      examSessionId,
+      deviceId: deviceId || '',
+      startedAt: Date.now()
+    });
+  }
 
   const criticalPool = questions.filter(q => q.is_critical);
   const nonCriticalPool = questions.filter(q => !q.is_critical);
@@ -448,6 +699,7 @@ app.post('/api/exam/generate', (req, res) => {
 
   res.json({
     examId: `EXAM-${actualRank}-${Date.now()}`,
+    examSessionId,
     sbd: sbd || 2,
     candidateName: sbd ? `THÍ SINH SỐ ${sbd}` : 'THÍ SINH SỐ 2',
     rank: actualRank,
@@ -472,7 +724,23 @@ app.post('/api/exam/generate', (req, res) => {
 
 // POST /api/exam/submit
 app.post('/api/exam/submit', (req, res) => {
-  const { rank = 'B', answers = {}, questionIds = [], sbd, cccd, studentName, course, dob, startedAt } = req.body;
+  const {
+    rank = 'B',
+    answers = {},
+    questionIds = [],
+    sbd,
+    cccd,
+    studentName,
+    course,
+    dob,
+    startedAt,
+    deviceId = '',
+    verifyToken = '',
+    verifyMethod = 'none',
+    webcamSnapshots = [],
+    violations = [],
+    autoSubmittedReason = ''
+  } = req.body;
   const config = EXAM_CONFIGS[rank] || EXAM_CONFIGS['B'];
 
   let correctCount = 0;
@@ -530,10 +798,36 @@ app.post('/api/exam/submit', (req, res) => {
     ? examHistory.filter(r => r.cccd === cleanCccd).length
     : 0;
 
+  // Clear active exam session on submit
+  if (cleanCccd) {
+    activeExamSessions.delete(cleanCccd);
+  }
+
+  // Merge snapshots from PC webcam and/or Phone QR verify session (max 6)
+  let allSnapshots = Array.isArray(webcamSnapshots) ? webcamSnapshots.slice(0, 6) : [];
+  if (verifyToken && verifySessions.has(verifyToken)) {
+    const sess = verifySessions.get(verifyToken);
+    if (Array.isArray(sess.snapshots) && sess.snapshots.length > 0) {
+      allSnapshots = [...sess.snapshots, ...allSnapshots].slice(0, 6);
+    } else if (sess.photo && allSnapshots.length === 0) {
+      allSnapshots = [{ time: sess.verifiedAt || new Date().toISOString(), photo: sess.photo, label: 'Ảnh xác thực điện thoại' }];
+    }
+    verifySessions.delete(verifyToken);
+  }
+
+  const submittedIso = new Date().toISOString();
+  const startedIso = startedAt || submittedIso;
+  const durationSecondsUsed = Math.max(
+    1,
+    Math.round((new Date(submittedIso).getTime() - new Date(startedIso).getTime()) / 1000)
+  );
+  const clientIp = (req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress || '').trim();
+
   const record = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    startedAt: startedAt || new Date().toISOString(),
-    submittedAt: new Date().toISOString(),
+    startedAt: startedIso,
+    submittedAt: submittedIso,
+    durationSecondsUsed,
     attemptNumber: prevAttempts + 1,
     cccd: cleanCccd,
     studentName: studentName || studentFromMap?.name || `THÍ SINH SỐ ${sbd || 2}`,
@@ -548,6 +842,12 @@ app.post('/api/exam/submit', (req, res) => {
     passScore: config.passScore,
     passed,
     failedDueToCritical,
+    deviceId: String(deviceId || ''),
+    clientIp,
+    verifyMethod,
+    snapshots: allSnapshots,
+    violations: Array.isArray(violations) ? violations : [],
+    autoSubmittedReason: String(autoSubmittedReason || ''),
     details
   };
 

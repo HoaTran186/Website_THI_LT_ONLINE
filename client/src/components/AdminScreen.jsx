@@ -1,17 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
   Upload, Users, Trash2, Search, CheckCircle, AlertCircle,
-  FileText, User, ClipboardList, Eye, LogOut, ShieldCheck, XCircle, Printer
+  FileText, User, ClipboardList, Eye, LogOut, ShieldCheck, XCircle, Printer,
+  Settings, Camera, AlertTriangle, RefreshCw, Save
 } from 'lucide-react';
 import { parseBC1Xml } from '../utils/bc1Parser';
 import { exportExamReportPdf } from '../utils/exportExamPdf';
 import ExamReview from './ExamReview';
 
 export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModal }) {
-  const [subTab, setSubTab] = useState('students'); // 'students' | 'results'
+  const [subTab, setSubTab] = useState('students'); // 'students' | 'results' | 'settings'
   const [students, setStudents] = useState([]);
   const [courses, setCourses] = useState([]);
   const [results, setResults] = useState([]);
+  const [settings, setSettings] = useState({
+    requireExamCode: false,
+    examCode: 'ST2026',
+    requireCameraVerify: true,
+    antiCheatTabSwitch: true,
+    maxViolations: 3,
+    maxAttempts: 0,
+    captureIntervalSec: 240
+  });
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsMsg, setSettingsMsg] = useState('');
 
   // Filters for students
   const [searchQuery, setSearchQuery] = useState('');
@@ -36,24 +48,61 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
 
   const loadAllData = async () => {
     try {
-      const [stRes, histRes] = await Promise.all([
+      const [stRes, histRes, setRes] = await Promise.all([
         fetch('/api/students', { headers: authHeaders }),
-        fetch('/api/admin/results', { headers: authHeaders })
+        fetch('/api/admin/results', { headers: authHeaders }),
+        fetch('/api/admin/settings', { headers: authHeaders })
       ]);
 
-      if (stRes.status === 401 || histRes.status === 401) {
+      if (stRes.status === 401 || histRes.status === 401 || setRes.status === 401) {
         onAdminLogout();
         return;
       }
 
       const stData = await stRes.json();
       const histData = await histRes.json();
+      const setData = await setRes.json();
       setStudents(stData.students || []);
       setCourses(stData.courses || []);
       setResults(histData.results || []);
+      if (setData && typeof setData === 'object') {
+        setSettings(prev => ({ ...prev, ...setData }));
+      }
     } catch (err) {
       setStatusMsg({ type: 'error', text: 'Lỗi tải dữ liệu từ máy chủ!' });
     }
+  };
+
+  const handleSaveSettings = async (e) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    setSettingsMsg('');
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(settings)
+      });
+      if (res.status === 401) {
+        onAdminLogout();
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Lỗi lưu cấu hình!');
+      setSettings(data.settings);
+      setSettingsMsg('✔ Đã lưu cấu hình chống gian lận & Mã ca thi thành công!');
+    } catch (err) {
+      setSettingsMsg(`⚠ ${err.message}`);
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const generateRandomCode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = 'ST';
+    for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    setSettings(prev => ({ ...prev, examCode: code }));
   };
 
   useEffect(() => {
@@ -257,6 +306,133 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
             </button>
           </div>
         </div>
+
+        {/* Proctoring Photo Comparison & Violation Audit Panel */}
+        <div style={{
+          background: '#f8fafc',
+          borderBottom: '2px solid #cbd5e1',
+          padding: '14px 20px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+            <div style={{ fontWeight: 900, fontSize: '14px', color: '#003366', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Camera size={17} color="#005090" />
+              <span>ĐỐI CHIẾU ẢNH BC1 &amp; GIÁM SÁT CHỐNG GIAN LẬN</span>
+            </div>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', fontSize: '12.5px', fontWeight: 700 }}>
+              <span style={{ background: '#e2e8f0', padding: '3px 9px', borderRadius: '4px', color: '#334155' }}>
+                ⏱ Thời gian làm: {reviewRecord.durationSecondsUsed ? `${Math.floor(reviewRecord.durationSecondsUsed / 60)}p ${reviewRecord.durationSecondsUsed % 60}s` : '-'}
+              </span>
+              {reviewRecord.clientIp && (
+                <span style={{ background: '#e2e8f0', padding: '3px 9px', borderRadius: '4px', color: '#334155' }}>
+                  IP: {reviewRecord.clientIp}
+                </span>
+              )}
+              {reviewRecord.deviceId && (
+                <span style={{ background: '#e2e8f0', padding: '3px 9px', borderRadius: '4px', color: '#334155', fontFamily: 'Consolas, monospace' }}>
+                  Thiết bị: {reviewRecord.deviceId}
+                </span>
+              )}
+              {reviewRecord.duplicateDeviceCccds?.length > 0 && (
+                <span style={{ background: '#fee2e2', color: '#b91c1c', border: '1px solid #fca5a5', padding: '3px 9px', borderRadius: '4px' }}>
+                  🚨 TRÙNG MÁY VỚI CCCD: {reviewRecord.duplicateDeviceCccds.join(', ')}
+                </span>
+              )}
+              {reviewRecord.suspiciousFast && (
+                <span style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fcd34d', padding: '3px 9px', borderRadius: '4px' }}>
+                  ⚡ TỐC ĐỘ LÀM BÀI QUÁ NHANH
+                </span>
+              )}
+            </div>
+          </div>
+
+          {reviewRecord.autoSubmittedReason && (
+            <div style={{ background: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b', padding: '8px 12px', borderRadius: '6px', fontSize: '13px', fontWeight: 700 }}>
+              🚨 Lý do tự động thu bài: {reviewRecord.autoSubmittedReason}
+            </div>
+          )}
+
+          {/* Side-by-Side Photos: BC1 Portrait vs Captured Camera Snapshots */}
+          <div style={{ display: 'flex', gap: '14px', overflowX: 'auto', paddingBottom: '4px', alignItems: 'flex-start' }}>
+            {/* Original BC1 Photo */}
+            <div style={{
+              background: '#ffffff',
+              border: '2px solid #005090',
+              borderRadius: '6px',
+              padding: '6px',
+              width: '126px',
+              flexShrink: 0,
+              textAlign: 'center'
+            }}>
+              <div style={{ fontSize: '11px', fontWeight: 800, color: '#005090', marginBottom: '4px' }}>ẢNH GỐC BC1</div>
+              <div style={{ width: '110px', height: '135px', background: '#e2e8f0', overflow: 'hidden', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto' }}>
+                {reviewRecord.photo ? (
+                  <img
+                    src={reviewRecord.photo}
+                    alt="BC1"
+                    onClick={() => onOpenImageModal && onOpenImageModal(reviewRecord.photo)}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'zoom-in' }}
+                  />
+                ) : (
+                  <User size={38} color="#94a3b8" />
+                )}
+              </div>
+            </div>
+
+            {/* Captured Camera Snapshots */}
+            {Array.isArray(reviewRecord.snapshots) && reviewRecord.snapshots.length > 0 ? (
+              reviewRecord.snapshots.map((snap, idx) => (
+                <div key={idx} style={{
+                  background: '#ffffff',
+                  border: snap.label?.includes('vi phạm') ? '2px solid #dc2626' : '2px solid #16a34a',
+                  borderRadius: '6px',
+                  padding: '6px',
+                  width: '152px',
+                  flexShrink: 0,
+                  textAlign: 'center'
+                }}>
+                  <div style={{ fontSize: '10.5px', fontWeight: 800, color: snap.label?.includes('vi phạm') ? '#dc2626' : '#15803d', marginBottom: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={snap.label}>
+                    {snap.label || `Ảnh giám sát #${idx + 1}`}
+                  </div>
+                  <div style={{ width: '136px', height: '115px', background: '#0f172a', overflow: 'hidden', borderRadius: '4px', margin: '0 auto' }}>
+                    <img
+                      src={snap.photo}
+                      alt={snap.label}
+                      onClick={() => onOpenImageModal && onOpenImageModal(snap.photo)}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'zoom-in' }}
+                    />
+                  </div>
+                  <div style={{ fontSize: '10px', color: '#64748b', marginTop: '4px' }}>
+                    {formatDateTime(snap.time)}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div style={{ padding: '20px', color: '#64748b', fontSize: '13px', fontStyle: 'italic' }}>
+                Không có ảnh camera giám sát cho bài thi này (tắt yêu cầu camera hoặc bài thi trước khi bật giám sát).
+              </div>
+            )}
+          </div>
+
+          {/* Violation Logs */}
+          {Array.isArray(reviewRecord.violations) && reviewRecord.violations.length > 0 && (
+            <div style={{ background: '#fff7ed', border: '1px solid #fdba74', borderRadius: '6px', padding: '8px 12px', fontSize: '12.5px' }}>
+              <div style={{ fontWeight: 800, color: '#c2410c', marginBottom: '4px' }}>
+                ⚠ Nhật ký vi phạm chuyển Tab / thoát Toàn màn hình ({reviewRecord.violations.length} lần):
+              </div>
+              <ul style={{ margin: 0, paddingLeft: '18px', color: '#7c2d12' }}>
+                {reviewRecord.violations.map((v, i) => (
+                  <li key={i}>
+                    <strong>{formatDateTime(v.time)}</strong>: {v.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
         <ExamReview
           result={reviewRecord}
           onBackToResult={() => setReviewRecord(null)}
@@ -380,6 +556,27 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
           >
             <ClipboardList size={16} />
             <span>Quản Lý Bài Làm ({results.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubTab('settings')}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '6px',
+              border: 'none',
+              background: subTab === 'settings' ? '#ffde59' : 'rgba(255,255,255,0.12)',
+              color: subTab === 'settings' ? '#0f172a' : '#ffffff',
+              fontWeight: 800,
+              fontSize: '13.5px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              cursor: 'pointer'
+            }}
+          >
+            <Settings size={16} />
+            <span>Chống Gian Lận &amp; Mã Ca Thi</span>
           </button>
 
           <button
@@ -740,6 +937,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Hạng</th>
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Điểm</th>
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Kết quả</th>
+                    <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1' }}>Giám sát / Cảnh báo</th>
                     <th style={{ padding: '10px', borderBottom: '2px solid #cbd5e1', textAlign: 'center' }}>Thao tác</th>
                   </tr>
                 </thead>
@@ -774,6 +972,33 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                             <XCircle size={13} /> {r.failedDueToCritical ? 'SAI ĐIỂM LIỆT' : 'KHÔNG ĐẠT'}
                           </span>
                         )}
+                      </td>
+                      <td style={{ padding: '10px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'flex-start' }}>
+                          {r.snapshotsCount > 0 && (
+                            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#0369a1', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <Camera size={12} /> {r.snapshotsCount} ảnh ({r.verifyMethod === 'phone_qr' ? 'QR ĐT' : 'Webcam'})
+                            </span>
+                          )}
+                          {r.violationsCount > 0 && (
+                            <span style={{ fontSize: '11px', fontWeight: 800, background: '#fff7ed', color: '#c2410c', border: '1px solid #fdba74', padding: '1px 7px', borderRadius: '10px' }}>
+                              ⚠ Chuyển tab: {r.violationsCount} lần
+                            </span>
+                          )}
+                          {r.duplicateDeviceCccds?.length > 0 && (
+                            <span style={{ fontSize: '11px', fontWeight: 800, background: '#fee2e2', color: '#b91c1c', border: '1px solid #fca5a5', padding: '1px 7px', borderRadius: '10px' }} title={`Trùng máy với CCCD: ${r.duplicateDeviceCccds.join(', ')}`}>
+                              🚨 Trùng máy ({r.duplicateDeviceCccds.length} CCCD khác)
+                            </span>
+                          )}
+                          {r.suspiciousFast && (
+                            <span style={{ fontSize: '11px', fontWeight: 800, background: '#fef3c7', color: '#b45309', border: '1px solid #fcd34d', padding: '1px 7px', borderRadius: '10px' }}>
+                              ⚡ Làm quá nhanh
+                            </span>
+                          )}
+                          {r.violationsCount === 0 && (!r.duplicateDeviceCccds || r.duplicateDeviceCccds.length === 0) && !r.suspiciousFast && (
+                            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#15803d' }}>✔ Bình thường</span>
+                          )}
+                        </div>
                       </td>
                       <td style={{ padding: '10px', textAlign: 'center' }}>
                         <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
@@ -822,6 +1047,183 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
             </div>
           )}
         </div>
+      )}
+
+      {/* ================= SUB-TAB 3: ANTI-CHEAT & EXAM CODE SETTINGS ================= */}
+      {subTab === 'settings' && (
+        <form
+          onSubmit={handleSaveSettings}
+          style={{
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            borderRadius: '8px',
+            padding: '22px 26px',
+            boxShadow: '0 2px 6px rgba(0,0,0,0.06)',
+            maxWidth: '820px'
+          }}
+        >
+          <h3 style={{ fontSize: '17px', fontWeight: 900, color: '#003366', margin: '0 0 6px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Settings size={20} color="#005090" />
+            <span>CẤU HÌNH CHỐNG GIAN LẬN &amp; MÃ CA THI</span>
+          </h3>
+          <p style={{ fontSize: '13px', color: '#475569', marginBottom: '20px' }}>
+            Tất cả thay đổi sau khi lưu sẽ có hiệu lực ngay lập tức với toàn bộ học viên đăng nhập vào phòng thi.
+          </p>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Setting 1: Camera / QR Verify */}
+            <div style={{ padding: '14px 16px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontWeight: 800, color: '#0f172a', fontSize: '14.5px' }}>
+                <input
+                  type="checkbox"
+                  checked={settings.requireCameraVerify}
+                  onChange={(e) => setSettings(prev => ({ ...prev, requireCameraVerify: e.target.checked }))}
+                  style={{ width: '18px', height: '18px' }}
+                />
+                <span>Bắt buộc xác thực khuôn mặt (Tự động Webcam / Quét mã QR điện thoại)</span>
+              </label>
+              <div style={{ fontSize: '12.5px', color: '#475569', marginTop: '6px', marginLeft: '28px' }}>
+                Nếu máy tính có Webcam sẽ chụp tự động đầu giờ và định kỳ trong lúc thi. Nếu máy không có Webcam sẽ tự động hiện mã QR để học viên dùng điện thoại chụp ảnh đối chiếu với ảnh BC1.
+              </div>
+              {settings.requireCameraVerify && (
+                <div style={{ marginTop: '10px', marginLeft: '28px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
+                  <span style={{ fontWeight: 700, color: '#334155' }}>Chu kỳ chụp ảnh giám sát Webcam (giây):</span>
+                  <input
+                    type="number"
+                    min="30"
+                    max="600"
+                    value={settings.captureIntervalSec}
+                    onChange={(e) => setSettings(prev => ({ ...prev, captureIntervalSec: parseInt(e.target.value) || 240 }))}
+                    style={{ width: '90px', padding: '5px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontWeight: 700 }}
+                  />
+                  <span style={{ color: '#64748b' }}>(Mặc định: 240 giây = 4 phút/ảnh)</span>
+                </div>
+              )}
+            </div>
+
+            {/* Setting 2: Anti-cheat Tab Switch & Fullscreen */}
+            <div style={{ padding: '14px 16px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontWeight: 800, color: '#0f172a', fontSize: '14.5px' }}>
+                <input
+                  type="checkbox"
+                  checked={settings.antiCheatTabSwitch}
+                  onChange={(e) => setSettings(prev => ({ ...prev, antiCheatTabSwitch: e.target.checked }))}
+                  style={{ width: '18px', height: '18px' }}
+                />
+                <span>Chống chuyển Tab, thoát Toàn màn hình &amp; chặn Copy/Chuột phải</span>
+              </label>
+              <div style={{ fontSize: '12.5px', color: '#475569', marginTop: '6px', marginLeft: '28px' }}>
+                Cảnh báo ngay khi thí sinh chuyển sang tab khác (Google/Zalo) hoặc thoát Fullscreen, lưu nhật ký vi phạm + chụp ảnh bằng chứng gửi về Admin.
+              </div>
+              {settings.antiCheatTabSwitch && (
+                <div style={{ marginTop: '10px', marginLeft: '28px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
+                  <span style={{ fontWeight: 700, color: '#334155' }}>Tự động thu bài sau số lần vi phạm:</span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="10"
+                    value={settings.maxViolations}
+                    onChange={(e) => setSettings(prev => ({ ...prev, maxViolations: parseInt(e.target.value) || 3 }))}
+                    style={{ width: '70px', padding: '5px 8px', border: '1px solid #94a3b8', borderRadius: '4px', fontWeight: 700 }}
+                  />
+                  <span style={{ color: '#64748b' }}>lần</span>
+                </div>
+              )}
+            </div>
+
+            {/* Setting 3: Exam Room Code */}
+            <div style={{ padding: '14px 16px', background: '#fff5f5', border: '1px solid #fca5a5', borderRadius: '8px' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontWeight: 800, color: '#991b1b', fontSize: '14.5px' }}>
+                <input
+                  type="checkbox"
+                  checked={settings.requireExamCode}
+                  onChange={(e) => setSettings(prev => ({ ...prev, requireExamCode: e.target.checked }))}
+                  style={{ width: '18px', height: '18px' }}
+                />
+                <span>Yêu cầu nhập Mã ca thi (Chặn học viên tự ý mở thi ngoài giờ)</span>
+              </label>
+              <div style={{ fontSize: '12.5px', color: '#7f1d1d', marginTop: '6px', marginLeft: '28px' }}>
+                Khi bật, màn hình đăng nhập sẽ hiện thêm ô bắt buộc nhập đúng Mã ca thi do giáo viên/giám thị phát trong ca thi đó.
+              </div>
+              <div style={{ marginTop: '10px', marginLeft: '28px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>Mã ca thi hiện tại:</span>
+                <input
+                  type="text"
+                  value={settings.examCode}
+                  onChange={(e) => setSettings(prev => ({ ...prev, examCode: e.target.value.toUpperCase() }))}
+                  style={{ width: '150px', padding: '6px 10px', border: '2px solid #dc2626', borderRadius: '4px', fontWeight: 900, fontSize: '15px', color: '#991b1b', textTransform: 'uppercase' }}
+                />
+                <button
+                  type="button"
+                  onClick={generateRandomCode}
+                  style={{
+                    background: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px',
+                    padding: '6px 12px', fontSize: '12.5px', fontWeight: 700, color: '#0f172a',
+                    display: 'inline-flex', alignItems: 'center', gap: '5px'
+                  }}
+                >
+                  <RefreshCw size={13} />
+                  <span>Tạo mã ngẫu nhiên</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Setting 4: Max Attempts per CCCD */}
+            <div style={{ padding: '14px 16px', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+              <div>
+                <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '14.5px' }}>Giới hạn số lượt thi cho mỗi số CCCD</div>
+                <div style={{ fontSize: '12.5px', color: '#475569' }}>Nhập <strong>0</strong> để cho phép ôn tập không giới hạn; nhập <strong>1</strong> hoặc <strong>2</strong> cho kỳ thi kết thúc môn.</div>
+              </div>
+              <input
+                type="number"
+                min="0"
+                max="20"
+                value={settings.maxAttempts}
+                onChange={(e) => setSettings(prev => ({ ...prev, maxAttempts: parseInt(e.target.value) || 0 }))}
+                style={{ width: '90px', padding: '7px 10px', border: '1px solid #94a3b8', borderRadius: '6px', fontWeight: 800, fontSize: '15px', textAlign: 'center' }}
+              />
+            </div>
+          </div>
+
+          {settingsMsg && (
+            <div style={{
+              marginTop: '16px',
+              padding: '10px 14px',
+              borderRadius: '6px',
+              fontWeight: 700,
+              fontSize: '13.5px',
+              background: settingsMsg.startsWith('✔') ? '#f0fdf4' : '#fef2f2',
+              color: settingsMsg.startsWith('✔') ? '#15803d' : '#b91c1c',
+              border: `1px solid ${settingsMsg.startsWith('✔') ? '#86efac' : '#fca5a5'}`
+            }}>
+              {settingsMsg}
+            </div>
+          )}
+
+          <div style={{ marginTop: '18px' }}>
+            <button
+              type="submit"
+              disabled={savingSettings}
+              style={{
+                background: 'linear-gradient(180deg, #0066cc 0%, #004488 100%)',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '6px',
+                padding: '10px 26px',
+                fontSize: '14.5px',
+                fontWeight: 800,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                cursor: savingSettings ? 'wait' : 'pointer',
+                boxShadow: '0 2px 6px rgba(0,68,136,0.3)'
+              }}
+            >
+              <Save size={17} />
+              <span>{savingSettings ? 'Đang lưu...' : 'Lưu cấu hình'}</span>
+            </button>
+          </div>
+        </form>
       )}
     </div>
   );
