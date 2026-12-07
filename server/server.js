@@ -4,6 +4,17 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
+import {
+  initStorage,
+  getStorageStatus,
+  persistUpsertStudents,
+  persistDeleteStudent,
+  persistClearAllStudents,
+  persistInsertExamRecord,
+  persistDeleteExamRecord,
+  persistClearAllExamRecords,
+  persistSettings
+} from './db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,9 +28,6 @@ app.use(express.json({ limit: '50mb' }));
 // Path to data and images
 const DATA_FILE = path.join(__dirname, '..', 'data', 'questions.json');
 const IMAGES_DIR = path.join(__dirname, '..', 'data', 'images');
-const STUDENTS_FILE = path.join(__dirname, '..', 'data', 'students.json');
-const HISTORY_FILE = path.join(__dirname, '..', 'data', 'exam_history.json');
-const SETTINGS_FILE = path.join(__dirname, '..', 'data', 'exam_settings.json');
 const CLIENT_DIST = path.join(__dirname, '..', 'client', 'dist');
 
 // Serve static question images
@@ -40,46 +48,6 @@ try {
   console.error('Error loading questions.json:', error);
 }
 
-// Load imported BC1 students into memory (keyed by CCCD/SO_CMT)
-let studentsMap = {};
-try {
-  if (fs.existsSync(STUDENTS_FILE)) {
-    const rawStudents = fs.readFileSync(STUDENTS_FILE, 'utf-8');
-    studentsMap = JSON.parse(rawStudents);
-    console.log(`Loaded ${Object.keys(studentsMap).length} BC1 students successfully.`);
-  }
-} catch (error) {
-  console.error('Error loading students.json:', error);
-}
-
-function saveStudentsToDisk() {
-  try {
-    fs.writeFileSync(STUDENTS_FILE, JSON.stringify(studentsMap, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error saving students.json:', err);
-  }
-}
-
-// Load exam history into memory
-let examHistory = [];
-try {
-  if (fs.existsSync(HISTORY_FILE)) {
-    const rawHistory = fs.readFileSync(HISTORY_FILE, 'utf-8');
-    examHistory = JSON.parse(rawHistory);
-    console.log(`Loaded ${examHistory.length} exam history records successfully.`);
-  }
-} catch (error) {
-  console.error('Error loading exam_history.json:', error);
-}
-
-function saveHistoryToDisk() {
-  try {
-    fs.writeFileSync(HISTORY_FILE, JSON.stringify(examHistory, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error saving exam_history.json:', err);
-  }
-}
-
 // Anti-cheat & Exam settings (configurable by Admin)
 const DEFAULT_SETTINGS = {
   requireExamCode: false,
@@ -93,31 +61,14 @@ const DEFAULT_SETTINGS = {
   courseModes: {} // { [courseName]: 'practice' | 'exam' }
 };
 
+// In-memory state synced with MongoDB Atlas (or local JSON fallback)
+let studentsMap = {};
+let examHistory = [];
 let examSettings = { ...DEFAULT_SETTINGS };
-try {
-  if (fs.existsSync(SETTINGS_FILE)) {
-    const parsed = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf-8'));
-    examSettings = {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-      courseModes: { ...(parsed.courseModes || {}) }
-    };
-  }
-} catch (error) {
-  console.error('Error loading exam_settings.json:', error);
-}
 
 function getCourseMode(courseName) {
   if (!courseName) return 'practice';
   return examSettings.courseModes?.[courseName] === 'exam' ? 'exam' : 'practice';
-}
-
-function saveSettingsToDisk() {
-  try {
-    fs.writeFileSync(SETTINGS_FILE, JSON.stringify(examSettings, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error saving exam_settings.json:', err);
-  }
 }
 
 // In-memory Phone QR verification sessions (token -> session)
@@ -264,17 +215,17 @@ app.get('/api/candidate/:sbd', (req, res) => {
 });
 
 // POST /api/bc1/import - Import parsed students from BC1 XML file(s) (Admin only)
-app.post('/api/bc1/import', requireAdmin, (req, res) => {
+app.post('/api/bc1/import', requireAdmin, async (req, res) => {
   const { students } = req.body;
   if (!Array.isArray(students) || students.length === 0) {
     return res.status(400).json({ error: 'Danh sách học viên trống hoặc không hợp lệ' });
   }
 
-  let importedCount = 0;
+  const normalizedList = [];
   students.forEach(st => {
     const cccd = String(st.cccd || '').trim();
     if (!cccd) return;
-    studentsMap[cccd] = {
+    const obj = {
       cccd,
       sbd: st.sbd || '',
       name: st.name || '',
@@ -286,16 +237,21 @@ app.post('/api/bc1/import', requireAdmin, (req, res) => {
       centerName: st.centerName || '',
       photo: st.photo || null
     };
-    importedCount++;
+    studentsMap[cccd] = obj;
+    normalizedList.push(obj);
   });
 
-  saveStudentsToDisk();
-
-  res.json({
-    success: true,
-    importedCount,
-    totalCount: Object.keys(studentsMap).length
-  });
+  try {
+    await persistUpsertStudents(normalizedList, studentsMap);
+    res.json({
+      success: true,
+      importedCount: normalizedList.length,
+      totalCount: Object.keys(studentsMap).length
+    });
+  } catch (err) {
+    console.error('Error persisting BC1 students:', err);
+    res.status(500).json({ error: 'Lỗi lưu danh sách học viên vào cơ sở dữ liệu!' });
+  }
 });
 
 // GET /api/students - Get all imported BC1 students & summary (Admin only)
@@ -310,19 +266,27 @@ app.get('/api/students', requireAdmin, (req, res) => {
 });
 
 // DELETE /api/students/:cccd - Delete a single student by CCCD (Admin only)
-app.delete('/api/students/:cccd', requireAdmin, (req, res) => {
+app.delete('/api/students/:cccd', requireAdmin, async (req, res) => {
   const cccd = String(req.params.cccd || '').trim();
   if (studentsMap[cccd]) {
     delete studentsMap[cccd];
-    saveStudentsToDisk();
+    try {
+      await persistDeleteStudent(cccd, studentsMap);
+    } catch (err) {
+      console.error('Error deleting student:', err);
+    }
   }
   res.json({ success: true, totalCount: Object.keys(studentsMap).length });
 });
 
 // DELETE /api/students - Clear all imported BC1 students (Admin only)
-app.delete('/api/students', requireAdmin, (req, res) => {
+app.delete('/api/students', requireAdmin, async (req, res) => {
   studentsMap = {};
-  saveStudentsToDisk();
+  try {
+    await persistClearAllStudents();
+  } catch (err) {
+    console.error('Error clearing students:', err);
+  }
   res.json({ success: true, totalCount: 0 });
 });
 
@@ -369,13 +333,16 @@ app.post('/api/exam/validate-entry', (req, res) => {
   res.json({ ok: true, courseMode });
 });
 
-// GET /api/admin/settings - Get full settings including examCode & courseModes (Admin only)
+// GET /api/admin/settings - Get full settings including examCode, courseModes & storageStatus (Admin only)
 app.get('/api/admin/settings', requireAdmin, (req, res) => {
-  res.json(examSettings);
+  res.json({
+    ...examSettings,
+    storageStatus: getStorageStatus()
+  });
 });
 
 // PUT /api/admin/settings - Update settings (Admin only)
-app.put('/api/admin/settings', requireAdmin, (req, res) => {
+app.put('/api/admin/settings', requireAdmin, async (req, res) => {
   const body = req.body || {};
   examSettings = {
     requireExamCode: Boolean(body.requireExamCode),
@@ -390,12 +357,17 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
       ? { ...body.courseModes }
       : { ...(examSettings.courseModes || {}) }
   };
-  saveSettingsToDisk();
-  res.json({ success: true, settings: examSettings });
+  try {
+    await persistSettings(examSettings);
+    res.json({ success: true, settings: examSettings });
+  } catch (err) {
+    console.error('Error persisting settings:', err);
+    res.status(500).json({ error: 'Lỗi lưu cấu hình vào cơ sở dữ liệu!' });
+  }
 });
 
 // PUT /api/admin/course-mode - Toggle a specific course between 'practice' and 'exam' (Admin only)
-app.put('/api/admin/course-mode', requireAdmin, (req, res) => {
+app.put('/api/admin/course-mode', requireAdmin, async (req, res) => {
   const { course, mode } = req.body || {};
   const cleanCourse = String(course || '').trim();
   if (!cleanCourse || !['practice', 'exam'].includes(mode)) {
@@ -403,8 +375,13 @@ app.put('/api/admin/course-mode', requireAdmin, (req, res) => {
   }
   if (!examSettings.courseModes) examSettings.courseModes = {};
   examSettings.courseModes[cleanCourse] = mode;
-  saveSettingsToDisk();
-  res.json({ success: true, course: cleanCourse, mode, courseModes: examSettings.courseModes });
+  try {
+    await persistSettings(examSettings);
+    res.json({ success: true, course: cleanCourse, mode, courseModes: examSettings.courseModes });
+  } catch (err) {
+    console.error('Error persisting course mode:', err);
+    res.status(500).json({ error: 'Lỗi lưu chế độ khóa học vào cơ sở dữ liệu!' });
+  }
 });
 
 // ================= PHONE QR CAMERA VERIFICATION ROUTES =================
@@ -542,16 +519,24 @@ app.get('/api/admin/results/:id', requireAdmin, (req, res) => {
 });
 
 // DELETE /api/admin/results/:id - Delete a specific exam submission (Admin only)
-app.delete('/api/admin/results/:id', requireAdmin, (req, res) => {
+app.delete('/api/admin/results/:id', requireAdmin, async (req, res) => {
   examHistory = examHistory.filter(r => r.id !== req.params.id);
-  saveHistoryToDisk();
+  try {
+    await persistDeleteExamRecord(req.params.id, examHistory);
+  } catch (err) {
+    console.error('Error deleting exam record:', err);
+  }
   res.json({ success: true, total: examHistory.length });
 });
 
 // DELETE /api/admin/results - Clear all exam submissions (Admin only)
-app.delete('/api/admin/results', requireAdmin, (req, res) => {
+app.delete('/api/admin/results', requireAdmin, async (req, res) => {
   examHistory = [];
-  saveHistoryToDisk();
+  try {
+    await persistClearAllExamRecords();
+  } catch (err) {
+    console.error('Error clearing exam records:', err);
+  }
   res.json({ success: true, total: 0 });
 });
 
@@ -775,7 +760,7 @@ app.post('/api/exam/generate', (req, res) => {
 });
 
 // POST /api/exam/submit
-app.post('/api/exam/submit', (req, res) => {
+app.post('/api/exam/submit', async (req, res) => {
   const {
     rank = 'B',
     answers = {},
@@ -910,7 +895,11 @@ app.post('/api/exam/submit', (req, res) => {
 
   // Save exam attempt to history (newest first)
   examHistory.unshift(record);
-  saveHistoryToDisk();
+  try {
+    await persistInsertExamRecord(record, examHistory);
+  } catch (err) {
+    console.error('Error persisting exam submission:', err);
+  }
 
   res.json(record);
 });
@@ -925,6 +914,16 @@ if (fs.existsSync(CLIENT_DIST)) {
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-});
+// Initialize MongoDB Atlas (or local JSON fallback), then start server
+async function startServer() {
+  const loaded = await initStorage(DEFAULT_SETTINGS);
+  studentsMap = loaded.studentsMap;
+  examHistory = loaded.examHistory;
+  examSettings = loaded.examSettings;
+
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
+startServer();

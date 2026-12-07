@@ -27,6 +27,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState('');
   const [togglingCourse, setTogglingCourse] = useState('');
+  const [storageStatus, setStorageStatus] = useState(null);
 
   // Filters & pagination for students
   const STUDENTS_PER_PAGE = 46;
@@ -85,7 +86,9 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
       setCourses(stData.courses || []);
       setResults(histData.results || []);
       if (setData && typeof setData === 'object') {
-        setSettings(prev => ({ ...prev, ...setData }));
+        const { storageStatus: stStatus, ...cleanSettings } = setData;
+        setSettings(prev => ({ ...prev, ...cleanSettings }));
+        if (stStatus) setStorageStatus(stStatus);
       }
     } catch (err) {
       setStatusMsg({ type: 'error', text: 'Lỗi tải dữ liệu từ máy chủ!' });
@@ -663,8 +666,28 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
             <h2 style={{ fontSize: '18px', fontWeight: 900, margin: 0, letterSpacing: '0.4px' }}>
               TRANG QUẢN TRỊ VIÊN (ADMIN)
             </h2>
-            <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '2px' }}>
-              Quản lý import file BC1, danh sách học viên & theo dõi bài làm thi sát hạch
+            <div style={{ fontSize: '12.5px', opacity: 0.85, marginTop: '2px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span>Quản lý import file BC1, danh sách học viên &amp; theo dõi bài làm thi sát hạch</span>
+              {storageStatus && (
+                <span
+                  title={storageStatus.error || (storageStatus.mode === 'mongodb' ? `Đang kết nối MongoDB Atlas (${storageStatus.dbName})` : 'Chưa gắn MONGODB_URI — dữ liệu đang lưu file JSON cục bộ')}
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: 800,
+                    padding: '2px 9px',
+                    borderRadius: '12px',
+                    background: storageStatus.mode === 'mongodb' ? 'rgba(22, 163, 74, 0.25)' : 'rgba(245, 158, 11, 0.25)',
+                    color: storageStatus.mode === 'mongodb' ? '#86efac' : '#fde68a',
+                    border: `1px solid ${storageStatus.mode === 'mongodb' ? '#4ade80' : '#fbbf24'}`
+                  }}
+                >
+                  {storageStatus.mode === 'mongodb'
+                    ? `🟢 MongoDB Atlas (${storageStatus.dbName})`
+                    : storageStatus.error
+                      ? '🔴 Lỗi MongoDB (Đang dùng JSON tạm)'
+                      : '🟡 Lưu JSON cục bộ'}
+                </span>
+              )}
             </div>
           </div>
         </div>
