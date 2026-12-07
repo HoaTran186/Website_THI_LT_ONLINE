@@ -28,16 +28,31 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
   const [settingsMsg, setSettingsMsg] = useState('');
   const [togglingCourse, setTogglingCourse] = useState('');
 
-  // Filters for students
+  // Filters & pagination for students
+  const STUDENTS_PER_PAGE = 46;
+  const RESULTS_PER_PAGE = 46;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCourse, setSelectedCourse] = useState('ALL');
   const [selectedRank, setSelectedRank] = useState('ALL');
+  const [studentPage, setStudentPage] = useState(1);
 
-  // Filters for results
+  // Filters & pagination for results
   const [resSearch, setResSearch] = useState('');
   const [resStatus, setResStatus] = useState('ALL'); // 'ALL' | 'PASS' | 'FAIL'
   const [resRank, setResRank] = useState('ALL');
   const [resMode, setResMode] = useState('ALL'); // 'ALL' | 'exam' | 'practice'
+  const [resultPage, setResultPage] = useState(1);
+
+  const studentTableTopRef = useRef(null);
+  const resultTableTopRef = useRef(null);
+
+  useEffect(() => {
+    setStudentPage(1);
+  }, [searchQuery, selectedCourse, selectedRank]);
+
+  useEffect(() => {
+    setResultPage(1);
+  }, [resSearch, resStatus, resRank, resMode]);
 
   // Review full exam details for a student
   const [reviewRecord, setReviewRecord] = useState(null);
@@ -512,6 +527,111 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
 
   const passedTotal = results.filter(r => r.passed).length;
 
+  // Pagination slices (46 items per page)
+  const totalStudentPages = Math.max(1, Math.ceil(filteredStudents.length / STUDENTS_PER_PAGE));
+  const safeStudentPage = Math.min(studentPage, totalStudentPages);
+  const studentStartIdx = (safeStudentPage - 1) * STUDENTS_PER_PAGE;
+  const paginatedStudents = filteredStudents.slice(studentStartIdx, studentStartIdx + STUDENTS_PER_PAGE);
+
+  const totalResultPages = Math.max(1, Math.ceil(filteredResults.length / RESULTS_PER_PAGE));
+  const safeResultPage = Math.min(resultPage, totalResultPages);
+  const resultStartIdx = (safeResultPage - 1) * RESULTS_PER_PAGE;
+  const paginatedResults = filteredResults.slice(resultStartIdx, resultStartIdx + RESULTS_PER_PAGE);
+
+  const renderPaginationBar = (currentPage, totalPages, totalItems, perPage, onPageChange, scrollRef, unitLabel) => {
+    if (totalPages <= 1) return null;
+
+    const startItem = (currentPage - 1) * perPage + 1;
+    const endItem = Math.min(currentPage * perPage, totalItems);
+
+    const goTo = (p) => {
+      const clamped = Math.max(1, Math.min(totalPages, p));
+      onPageChange(clamped);
+      if (scrollRef?.current) {
+        scrollRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+
+    // Build smart page numbers with ellipsis if needed
+    const pageNumbers = [];
+    for (let p = 1; p <= totalPages; p++) {
+      if (p === 1 || p === totalPages || (p >= currentPage - 2 && p <= currentPage + 2)) {
+        pageNumbers.push(p);
+      } else if (pageNumbers[pageNumbers.length - 1] !== '...') {
+        pageNumbers.push('...');
+      }
+    }
+
+    const navBtnStyle = (disabled) => ({
+      padding: '6px 11px',
+      borderRadius: '5px',
+      border: '1px solid #cbd5e1',
+      background: disabled ? '#f1f5f9' : '#ffffff',
+      color: disabled ? '#94a3b8' : '#0f172a',
+      fontWeight: 700,
+      fontSize: '13px',
+      cursor: disabled ? 'not-allowed' : 'pointer'
+    });
+
+    return (
+      <div style={{
+        marginTop: '16px',
+        paddingTop: '14px',
+        borderTop: '1px solid #e2e8f0',
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '12px'
+      }}>
+        <div style={{ fontSize: '13px', fontWeight: 700, color: '#475569' }}>
+          Đang xem <strong>{startItem} – {endItem}</strong> trên tổng số <strong>{totalItems}</strong> {unitLabel} (Trang <strong>{currentPage}</strong>/{totalPages})
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+          <button type="button" disabled={currentPage <= 1} onClick={() => goTo(1)} style={navBtnStyle(currentPage <= 1)}>
+            « Đầu
+          </button>
+          <button type="button" disabled={currentPage <= 1} onClick={() => goTo(currentPage - 1)} style={navBtnStyle(currentPage <= 1)}>
+            ‹ Trước
+          </button>
+
+          {pageNumbers.map((p, i) =>
+            p === '...' ? (
+              <span key={`el-${i}`} style={{ padding: '0 6px', color: '#64748b', fontWeight: 700 }}>…</span>
+            ) : (
+              <button
+                key={p}
+                type="button"
+                onClick={() => goTo(p)}
+                style={{
+                  minWidth: '34px',
+                  padding: '6px 10px',
+                  borderRadius: '5px',
+                  border: p === currentPage ? '1px solid #005090' : '1px solid #cbd5e1',
+                  background: p === currentPage ? '#005090' : '#ffffff',
+                  color: p === currentPage ? '#ffffff' : '#0f172a',
+                  fontWeight: 800,
+                  fontSize: '13px',
+                  cursor: 'pointer'
+                }}
+              >
+                {p}
+              </button>
+            )
+          )}
+
+          <button type="button" disabled={currentPage >= totalPages} onClick={() => goTo(currentPage + 1)} style={navBtnStyle(currentPage >= totalPages)}>
+            Sau ›
+          </button>
+          <button type="button" disabled={currentPage >= totalPages} onClick={() => goTo(totalPages)} style={navBtnStyle(currentPage >= totalPages)}>
+            Cuối »
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '20px', width: '100%' }}>
       {/* Hidden file input */}
@@ -807,7 +927,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
           )}
 
           {/* Student Table */}
-          <div style={{
+          <div ref={studentTableTopRef} style={{
             background: '#ffffff',
             border: '1px solid #cbd5e1',
             borderRadius: '8px',
@@ -845,7 +965,8 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                   <option value="C">Hạng C</option>
                 </select>
                 <span style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>
-                  Hiển thị: {filteredStudents.length} / {students.length}
+                  Tổng: {filteredStudents.length} / {students.length} học viên
+                  {totalStudentPages > 1 && ` (Trang ${safeStudentPage}/${totalStudentPages})`}
                 </span>
               </div>
 
@@ -886,11 +1007,11 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredStudents.map((st, idx) => {
+                    {paginatedStudents.map((st, idx) => {
                       const stat = attemptsByCccd[st.cccd];
                       return (
                         <tr key={st.cccd} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                          <td style={{ padding: '10px', fontWeight: 700, color: '#475569' }}>{idx + 1}</td>
+                          <td style={{ padding: '10px', fontWeight: 700, color: '#475569' }}>{studentStartIdx + idx + 1}</td>
                           <td style={{ padding: '6px 10px' }}>
                             <div style={{
                               width: '40px', height: '52px', background: '#e2e8f0', border: '1px solid #94a3b8',
@@ -955,13 +1076,23 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                 </table>
               </div>
             )}
+
+            {renderPaginationBar(
+              safeStudentPage,
+              totalStudentPages,
+              filteredStudents.length,
+              STUDENTS_PER_PAGE,
+              setStudentPage,
+              studentTableTopRef,
+              'học viên'
+            )}
           </div>
         </>
       )}
 
       {/* ================= SUB-TAB 2: EXAM SUBMISSIONS MANAGEMENT ================= */}
       {subTab === 'results' && (
-        <div style={{
+        <div ref={resultTableTopRef} style={{
           background: '#ffffff',
           border: '1px solid #cbd5e1',
           borderRadius: '8px',
@@ -1068,7 +1199,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredResults.map((r) => (
+                  {paginatedResults.map((r) => (
                     <tr key={r.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                       <td style={{ padding: '10px', color: '#475569', whiteSpace: 'nowrap' }}>{formatDateTime(r.submittedAt)}</td>
                       <td style={{ padding: '10px', fontWeight: 800, color: '#003366', textTransform: 'uppercase' }}>{r.studentName}</td>
@@ -1197,6 +1328,16 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                 </tbody>
               </table>
             </div>
+          )}
+
+          {renderPaginationBar(
+            safeResultPage,
+            totalResultPages,
+            filteredResults.length,
+            RESULTS_PER_PAGE,
+            setResultPage,
+            resultTableTopRef,
+            'bài làm'
           )}
         </div>
       )}
