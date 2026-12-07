@@ -9,6 +9,7 @@ import {
   getStorageStatus,
   persistUpsertStudents,
   persistDeleteStudent,
+  persistDeleteStudentsByCourse,
   persistClearAllStudents,
   persistInsertExamRecord,
   persistDeleteExamRecord,
@@ -221,6 +222,28 @@ app.post('/api/bc1/import', requireAdmin, async (req, res) => {
     return res.status(400).json({ error: 'Danh sách học viên trống hoặc không hợp lệ' });
   }
 
+  // Check if any incoming course has ALREADY been imported
+  const existingCoursesMap = new Map();
+  Object.values(studentsMap).forEach(s => {
+    const c = String(s.course || '').trim();
+    if (c) existingCoursesMap.set(c.toUpperCase(), c);
+  });
+
+  const duplicateCoursesSet = new Set();
+  students.forEach(st => {
+    const incomingCourse = String(st.course || '').trim();
+    if (incomingCourse && existingCoursesMap.has(incomingCourse.toUpperCase())) {
+      duplicateCoursesSet.add(existingCoursesMap.get(incomingCourse.toUpperCase()));
+    }
+  });
+
+  if (duplicateCoursesSet.size > 0) {
+    const dupList = [...duplicateCoursesSet].join(', ');
+    return res.status(409).json({
+      error: `Khóa "${dupList}" đã được import BC1 rồi! Không thể import trùng khóa.`
+    });
+  }
+
   const normalizedList = [];
   students.forEach(st => {
     const cccd = String(st.cccd || '').trim();
@@ -263,6 +286,38 @@ app.get('/api/students', requireAdmin, (req, res) => {
     courses,
     students: list
   });
+});
+
+// DELETE /api/students/course/:course - Delete all students in a specific course (Admin only)
+app.delete('/api/students/course/:course', requireAdmin, async (req, res) => {
+  const targetCourse = String(req.params.course || '').trim();
+  if (!targetCourse) {
+    return res.status(400).json({ error: 'Tên khóa học không hợp lệ!' });
+  }
+  let removed = 0;
+  for (const cccd of Object.keys(studentsMap)) {
+    if (String(studentsMap[cccd].course || '').trim().toUpperCase() === targetCourse.toUpperCase()) {
+      delete studentsMap[cccd];
+      removed++;
+    }
+  }
+  if (removed > 0) {
+    try {
+      await persistDeleteStudentsByCourse(targetCourse, studentsMap);
+    } catch (err) {
+      console.error('Error deleting course students:', err);
+    }
+  }
+  // Clean up courseModes entry for the deleted course
+  if (examSettings.courseModes && examSettings.courseModes[targetCourse]) {
+    delete examSettings.courseModes[targetCourse];
+    try {
+      await persistSettings(examSettings);
+    } catch (err) {
+      console.error('Error updating settings after course delete:', err);
+    }
+  }
+  res.json({ success: true, removed, totalCount: Object.keys(studentsMap).length });
 });
 
 // DELETE /api/students/:cccd - Delete a single student by CCCD (Admin only)

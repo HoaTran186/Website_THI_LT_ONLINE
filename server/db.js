@@ -185,6 +185,14 @@ export async function persistDeleteStudent(cccd, fullStudentsMap) {
   writeJsonSafe(STUDENTS_FILE, fullStudentsMap);
 }
 
+export async function persistDeleteStudentsByCourse(courseName, fullStudentsMap) {
+  if (db) {
+    await db.collection('students').deleteMany({ course: courseName });
+    return;
+  }
+  writeJsonSafe(STUDENTS_FILE, fullStudentsMap);
+}
+
 export async function persistClearAllStudents() {
   if (db) {
     await db.collection('students').deleteMany({});

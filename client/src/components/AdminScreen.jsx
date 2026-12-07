@@ -162,21 +162,57 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
     try {
       let allParsed = [];
       let parsedCourses = [];
+      let duplicateCourses = [];
       let failedFiles = [];
+
+      const existingCourseSet = new Set(courses.map(c => String(c || '').trim().toUpperCase()));
+      const batchCourseSet = new Set();
 
       for (const file of files) {
         try {
           const text = await file.text();
+
+          // Quick pre-check course name before decoding JP2 portraits
+          const tenMatch = text.match(/<TEN_KHOA_HOC>([^<]+)<\/TEN_KHOA_HOC>/i);
+          const maMatch = text.match(/<MA_KHOA_HOC>([^<]+)<\/MA_KHOA_HOC>/i);
+          const quickCourse = (tenMatch?.[1] || maMatch?.[1] || '').trim();
+          if (quickCourse) {
+            const key = quickCourse.toUpperCase();
+            if (existingCourseSet.has(key) || batchCourseSet.has(key)) {
+              duplicateCourses.push(quickCourse);
+              continue;
+            }
+          }
+
           const { students: stList, courseName } = parseBC1Xml(text);
+          const resolvedCourse = String(courseName || stList[0]?.course || '').trim();
+          if (resolvedCourse) {
+            const key = resolvedCourse.toUpperCase();
+            if (existingCourseSet.has(key) || batchCourseSet.has(key)) {
+              duplicateCourses.push(resolvedCourse);
+              continue;
+            }
+            batchCourseSet.add(key);
+          }
+
           if (stList.length > 0) {
             allParsed = allParsed.concat(stList);
-            if (courseName) parsedCourses.push(courseName);
+            if (resolvedCourse) parsedCourses.push(resolvedCourse);
           } else {
             failedFiles.push(`${file.name} (không có học viên)`);
           }
         } catch {
           failedFiles.push(`${file.name} (lỗi định dạng XML)`);
         }
+      }
+
+      if (duplicateCourses.length > 0 && allParsed.length === 0) {
+        setStatusMsg({
+          type: 'error',
+          text: `Lỗi: Khóa "${[...new Set(duplicateCourses)].join(', ')}" đã được import BC1 rồi! Không thể import trùng khóa.`
+        });
+        setImporting(false);
+        return;
       }
 
       if (allParsed.length === 0) {
@@ -203,10 +239,11 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
       await loadAllData();
 
       const courseText = parsedCourses.length > 0 ? ` — Khóa: ${[...new Set(parsedCourses)].join(', ')}` : '';
-      const warnText = failedFiles.length > 0 ? ` (Bỏ qua: ${failedFiles.join(', ')})` : '';
+      const dupWarn = duplicateCourses.length > 0 ? ` (Bỏ qua khóa đã import rồi: ${[...new Set(duplicateCourses)].join(', ')})` : '';
+      const warnText = failedFiles.length > 0 ? ` (Lỗi file: ${failedFiles.join(', ')})` : '';
       setStatusMsg({
         type: 'success',
-        text: `Import thành công ${data.importedCount} học viên từ ${files.length} file BC1${courseText}! Tổng hệ thống: ${data.totalCount} học viên.${warnText}`
+        text: `Import thành công ${data.importedCount} học viên${courseText}! Tổng hệ thống: ${data.totalCount} học viên.${dupWarn}${warnText}`
       });
     } catch (err) {
       setStatusMsg({ type: 'error', text: err.message || 'Lỗi khi import file BC1!' });
@@ -220,6 +257,16 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
     if (!window.confirm(`Xóa học viên "${name}" (CCCD: ${cccd}) khỏi danh sách?`)) return;
     await fetch(`/api/students/${encodeURIComponent(cccd)}`, { method: 'DELETE', headers: authHeaders });
     await loadAllData();
+  };
+
+  const handleDeleteCourse = async (courseName, count) => {
+    if (!window.confirm(`Bạn có chắc muốn xóa toàn bộ ${count} học viên của khóa "${courseName}"?`)) return;
+    await fetch(`/api/students/course/${encodeURIComponent(courseName)}`, { method: 'DELETE', headers: authHeaders });
+    if (selectedCourse === courseName) {
+      setSelectedCourse('ALL');
+    }
+    await loadAllData();
+    setStatusMsg({ type: 'success', text: `Đã xóa khóa "${courseName}" (${count} học viên).` });
   };
 
   const handleClearAllStudents = async () => {
@@ -906,40 +953,64 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                         <div style={{ fontWeight: 900, fontSize: '14px', color: '#0f172a' }}>Khóa: {c}</div>
                         <div style={{ fontSize: '12px', color: '#64748b' }}>{stCount} học viên</div>
                       </div>
-                      <div style={{ display: 'flex', background: '#e2e8f0', borderRadius: '6px', padding: '3px', gap: '3px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ display: 'flex', background: '#e2e8f0', borderRadius: '6px', padding: '3px', gap: '3px' }}>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleToggleCourseMode(c, 'practice')}
+                            style={{
+                              padding: '5px 11px',
+                              borderRadius: '4px',
+                              border: 'none',
+                              fontSize: '12px',
+                              fontWeight: 800,
+                              cursor: busy ? 'wait' : 'pointer',
+                              background: currentMode === 'practice' ? '#2563eb' : 'transparent',
+                              color: currentMode === 'practice' ? '#ffffff' : '#475569'
+                            }}
+                          >
+                            📘 Luyện tập
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleToggleCourseMode(c, 'exam')}
+                            style={{
+                              padding: '5px 11px',
+                              borderRadius: '4px',
+                              border: 'none',
+                              fontSize: '12px',
+                              fontWeight: 800,
+                              cursor: busy ? 'wait' : 'pointer',
+                              background: currentMode === 'exam' ? '#dc2626' : 'transparent',
+                              color: currentMode === 'exam' ? '#ffffff' : '#475569'
+                            }}
+                          >
+                            📝 Thi
+                          </button>
+                        </div>
                         <button
                           type="button"
-                          disabled={busy}
-                          onClick={() => handleToggleCourseMode(c, 'practice')}
+                          onClick={() => handleDeleteCourse(c, stCount)}
                           style={{
-                            padding: '5px 11px',
-                            borderRadius: '4px',
-                            border: 'none',
+                            background: '#fee2e2',
+                            color: '#b91c1c',
+                            border: '1px solid #fca5a5',
+                            borderRadius: '5px',
+                            padding: '5px 9px',
                             fontSize: '12px',
-                            fontWeight: 800,
-                            cursor: busy ? 'wait' : 'pointer',
-                            background: currentMode === 'practice' ? '#2563eb' : 'transparent',
-                            color: currentMode === 'practice' ? '#ffffff' : '#475569'
+                            fontWeight: 700,
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap'
                           }}
+                          title={`Xóa toàn bộ học viên khóa ${c}`}
                         >
-                          📘 Luyện tập
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleToggleCourseMode(c, 'exam')}
-                          style={{
-                            padding: '5px 11px',
-                            borderRadius: '4px',
-                            border: 'none',
-                            fontSize: '12px',
-                            fontWeight: 800,
-                            cursor: busy ? 'wait' : 'pointer',
-                            background: currentMode === 'exam' ? '#dc2626' : 'transparent',
-                            color: currentMode === 'exam' ? '#ffffff' : '#475569'
-                          }}
-                        >
-                          📝 Thi
+                          <Trash2 size={13} />
+                          <span>Xóa khóa</span>
                         </button>
                       </div>
                     </div>
