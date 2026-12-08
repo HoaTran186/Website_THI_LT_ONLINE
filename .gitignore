@@ -20,3 +20,8 @@ Thumbs.db
 # Agent/Spec-kit internal files
 .agents/
 .specify/
+
+# Sensitive runtime student data & exam records (stored in MongoDB Atlas on production)
+data/students.json
+data/exam_history.json
+data/exam_settings.json

@@ -16,6 +16,13 @@ import {
   persistClearAllExamRecords,
   persistSettings
 } from './db.js';
+import {
+  getClientIp,
+  timingSafeCompare,
+  securityHeadersMiddleware,
+  createRateLimiter,
+  createLoginBruteForceGuard
+} from './security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,8 +30,86 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json({ limit: '50mb' }));
+// Trust reverse proxy (Render / Cloudflare) so rate limiters & logs see real client IP
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+// Global HTTP security headers
+app.use(securityHeadersMiddleware);
+
+// Tighten CORS (optionally restrict via ALLOWED_ORIGINS="https://a.com,https://b.com")
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'x-admin-token']
+}));
+
+// Strict per-route JSON body size limits to prevent 50MB RAM-exhaustion DoS
+const defaultJsonParser = express.json({ limit: '2mb' });
+const bc1JsonParser = express.json({ limit: '50mb' });
+app.use((req, res, next) => {
+  if (req.path === '/api/bc1/import') return next();
+  return defaultJsonParser(req, res, next);
+});
+
+// Multi-tier Rate Limiters (tuned to support 60+ students behind 1 school NAT IP while blocking DDoS/scraping)
+const isLightweightPollingRoute = (req) =>
+  req.method === 'GET' &&
+  (req.path.startsWith('/verify/session/') || req.path.startsWith('/exam/session-check/'));
+
+const globalApiLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 600,
+  message: 'Hệ thống phát hiện quá nhiều yêu cầu liên tiếp từ địa chỉ mạng của bạn',
+  skip: isLightweightPollingRoute
+});
+
+const pollingLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 2400,
+  message: 'Quá nhiều yêu cầu kiểm tra trạng thái liên tiếp'
+});
+
+const cccdLookupLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 120,
+  message: 'Tra cứu số CCCD quá nhiều lần trong thời gian ngắn'
+});
+
+const verifySessionLimiter = createRateLimiter({
+  windowMs: 10 * 60_000,
+  max: 150,
+  message: 'Tạo quá nhiều mã QR xác thực trong thời gian ngắn'
+});
+
+const examGenerateLimiter = createRateLimiter({
+  windowMs: 10 * 60_000,
+  max: 120,
+  message: 'Tạo đề thi quá nhanh, vui lòng chờ giây lát'
+});
+
+const examSubmitLimiter = createRateLimiter({
+  windowMs: 10 * 60_000,
+  max: 120,
+  message: 'Gửi bài thi quá nhiều lần liên tiếp'
+});
+
+// Brute-force / enumeration guards (only penalize FAILED attempts)
+const adminLoginGuard = createLoginBruteForceGuard({ maxFailures: 5, windowMs: 15 * 60_000 });
+const cccdMissGuard = createLoginBruteForceGuard({ maxFailures: 25, windowMs: 5 * 60_000 });
+const examCodeMissGuard = createLoginBruteForceGuard({ maxFailures: 15, windowMs: 10 * 60_000 });
+
+app.use('/api', globalApiLimiter);
 
 // Path to data and images
 const DATA_FILE = path.join(__dirname, '..', 'data', 'questions.json');
@@ -72,18 +157,30 @@ function getCourseMode(courseName) {
   return examSettings.courseModes?.[courseName] === 'exam' ? 'exam' : 'practice';
 }
 
-// In-memory Phone QR verification sessions (token -> session)
+// In-memory Phone QR verification sessions (token -> session), capped to prevent RAM DoS
 const verifySessions = new Map();
-// Cleanup expired verify sessions (> 60 minutes)
-setInterval(() => {
-  const cutoff = Date.now() - 60 * 60 * 1000;
+const MAX_VERIFY_SESSIONS = 500;
+const VERIFY_SESSION_TTL_MS = 30 * 60 * 1000;
+
+function pruneVerifySessions() {
+  const cutoff = Date.now() - VERIFY_SESSION_TTL_MS;
   for (const [token, sess] of verifySessions.entries()) {
     if (sess.createdAt < cutoff) verifySessions.delete(token);
   }
-}, 10 * 60 * 1000);
+}
+
+const verifyCleanupTimer = setInterval(pruneVerifySessions, 5 * 60 * 1000);
+if (verifyCleanupTimer.unref) verifyCleanupTimer.unref();
 
 // In-memory single active exam session per CCCD (cccd -> { examSessionId, deviceId, startedAt })
 const activeExamSessions = new Map();
+const activeExamCleanupTimer = setInterval(() => {
+  const cutoff = Date.now() - 2 * 60 * 60 * 1000;
+  for (const [k, v] of activeExamSessions.entries()) {
+    if (v.startedAt < cutoff) activeExamSessions.delete(k);
+  }
+}, 15 * 60 * 1000);
+if (activeExamCleanupTimer.unref) activeExamCleanupTimer.unref();
 
 // Helper to compute duplicate device warnings across examHistory
 function computeDeviceCccdMap() {
@@ -96,26 +193,64 @@ function computeDeviceCccdMap() {
   return map;
 }
 
-// Admin authentication
+// Admin authentication (constant-time check + 8h expiring tokens + brute-force guard)
 const ADMIN_USERNAME = process.env.ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.ADMIN_PASS || 'admin123';
-const adminTokens = new Set();
+const ADMIN_TOKEN_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
+const MAX_ADMIN_TOKENS = 20;
+const adminTokens = new Map(); // token -> { expiresAt }
+
+const adminTokenCleanupTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [t, info] of adminTokens.entries()) {
+    if (info.expiresAt <= now) adminTokens.delete(t);
+  }
+}, 30 * 60 * 1000);
+if (adminTokenCleanupTimer.unref) adminTokenCleanupTimer.unref();
+
+function isValidAdminToken(token) {
+  if (!token || typeof token !== 'string') return false;
+  const info = adminTokens.get(token);
+  if (!info) return false;
+  if (info.expiresAt <= Date.now()) {
+    adminTokens.delete(token);
+    return false;
+  }
+  return true;
+}
 
 function requireAdmin(req, res, next) {
   const token = req.headers['x-admin-token'];
-  if (!token || !adminTokens.has(token)) {
+  if (!isValidAdminToken(token)) {
     return res.status(401).json({ error: 'Vui lòng đăng nhập tài khoản Quản trị (Admin)!' });
   }
   next();
 }
 
 app.post('/api/admin/login', (req, res) => {
+  const blockStatus = adminLoginGuard.isBlocked(req);
+  if (blockStatus.blocked) {
+    return res.status(429).json({
+      error: `Nhập sai mật khẩu quá nhiều lần! Vui lòng thử lại sau ${blockStatus.retryMin} phút.`
+    });
+  }
+
   const { username, password } = req.body || {};
-  if (String(username || '').trim() === ADMIN_USERNAME && String(password || '') === ADMIN_PASSWORD) {
-    const token = crypto.randomBytes(24).toString('hex');
-    adminTokens.add(token);
+  const userOk = timingSafeCompare(String(username || '').trim(), ADMIN_USERNAME);
+  const passOk = timingSafeCompare(String(password || ''), ADMIN_PASSWORD);
+
+  if (userOk && passOk) {
+    adminLoginGuard.clear(req);
+    if (adminTokens.size >= MAX_ADMIN_TOKENS) {
+      const oldestToken = adminTokens.keys().next().value;
+      if (oldestToken) adminTokens.delete(oldestToken);
+    }
+    const token = crypto.randomBytes(32).toString('hex');
+    adminTokens.set(token, { expiresAt: Date.now() + ADMIN_TOKEN_TTL_MS });
     return res.json({ success: true, token, username: ADMIN_USERNAME });
   }
+
+  adminLoginGuard.recordFailure(req);
   return res.status(401).json({ error: 'Sai tên đăng nhập hoặc mật khẩu Admin!' });
 });
 
@@ -127,7 +262,7 @@ app.post('/api/admin/logout', (req, res) => {
 
 app.get('/api/admin/verify', (req, res) => {
   const token = req.headers['x-admin-token'];
-  if (token && adminTokens.has(token)) {
+  if (isValidAdminToken(token)) {
     return res.json({ authenticated: true, username: ADMIN_USERNAME });
   }
   return res.status(401).json({ authenticated: false });
@@ -215,8 +350,8 @@ app.get('/api/candidate/:sbd', (req, res) => {
   });
 });
 
-// POST /api/bc1/import - Import parsed students from BC1 XML file(s) (Admin only)
-app.post('/api/bc1/import', requireAdmin, async (req, res) => {
+// POST /api/bc1/import - Import parsed students from BC1 XML file(s) (Admin only; 50MB parser runs ONLY after auth!)
+app.post('/api/bc1/import', requireAdmin, bc1JsonParser, async (req, res) => {
   const { students } = req.body;
   if (!Array.isArray(students) || students.length === 0) {
     return res.status(400).json({ error: 'Danh sách học viên trống hoặc không hợp lệ' });
@@ -368,9 +503,16 @@ app.post('/api/exam/validate-entry', (req, res) => {
   // In 'practice' mode: free practice, no exam code & no attempt limit
   if (courseMode === 'exam') {
     if (examSettings.requireExamCode) {
+      const codeBlock = examCodeMissGuard.isBlocked(req);
+      if (codeBlock.blocked) {
+        return res.status(429).json({
+          error: `Nhập sai mã ca thi quá nhiều lần! Vui lòng thử lại sau ${codeBlock.retryMin} phút.`
+        });
+      }
       const expected = String(examSettings.examCode || '').trim().toUpperCase();
       const provided = String(examCode || '').trim().toUpperCase();
-      if (!provided || provided !== expected) {
+      if (!provided || !timingSafeCompare(provided, expected)) {
+        examCodeMissGuard.recordFailure(req);
         return res.status(403).json({ error: 'Mã ca thi không đúng hoặc chưa được nhập!' });
       }
     }
@@ -441,14 +583,20 @@ app.put('/api/admin/course-mode', requireAdmin, async (req, res) => {
 
 // ================= PHONE QR CAMERA VERIFICATION ROUTES =================
 // POST /api/verify/session - Create a phone QR verification session
-app.post('/api/verify/session', (req, res) => {
+app.post('/api/verify/session', verifySessionLimiter, (req, res) => {
+  pruneVerifySessions();
+  if (verifySessions.size >= MAX_VERIFY_SESSIONS) {
+    return res.status(429).json({
+      error: 'Hệ thống xác thực QR đang quá tải tạm thời, vui lòng thử lại sau ít phút!'
+    });
+  }
   const { cccd, studentName, rank } = req.body || {};
-  const token = crypto.randomBytes(12).toString('hex');
+  const token = crypto.randomBytes(16).toString('hex');
   verifySessions.set(token, {
     token,
-    cccd: String(cccd || '').trim(),
-    studentName: String(studentName || '').trim(),
-    rank: String(rank || 'B').trim(),
+    cccd: String(cccd || '').trim().slice(0, 32),
+    studentName: String(studentName || '').trim().slice(0, 120),
+    rank: String(rank || 'B').trim().slice(0, 10),
     status: 'pending',
     photo: null,
     snapshots: [],
@@ -458,7 +606,7 @@ app.post('/api/verify/session', (req, res) => {
 });
 
 // GET /api/verify/session/:token - Poll or read session details
-app.get('/api/verify/session/:token', (req, res) => {
+app.get('/api/verify/session/:token', pollingLimiter, (req, res) => {
   const sess = verifySessions.get(req.params.token);
   if (!sess) {
     return res.status(404).json({ error: 'Phiên xác thực đã hết hạn hoặc không tồn tại!' });
@@ -481,8 +629,8 @@ app.post('/api/verify/session/:token/photo', (req, res) => {
     return res.status(404).json({ error: 'Phiên xác thực đã hết hạn hoặc không tồn tại!' });
   }
   const { photo, isSnapshot = false, label } = req.body || {};
-  if (!photo || typeof photo !== 'string' || !photo.startsWith('data:image/')) {
-    return res.status(400).json({ error: 'Dữ liệu ảnh không hợp lệ!' });
+  if (!photo || typeof photo !== 'string' || !photo.startsWith('data:image/') || photo.length > 600_000) {
+    return res.status(400).json({ error: 'Dữ liệu ảnh không hợp lệ hoặc quá dung lượng!' });
   }
 
   if (!isSnapshot) {
@@ -511,7 +659,7 @@ app.post('/api/verify/session/:token/photo', (req, res) => {
 });
 
 // GET /api/exam/session-check/:cccd/:examSessionId - Verify single active exam session
-app.get('/api/exam/session-check/:cccd/:examSessionId', (req, res) => {
+app.get('/api/exam/session-check/:cccd/:examSessionId', pollingLimiter, (req, res) => {
   const cccd = String(req.params.cccd || '').trim();
   const examSessionId = String(req.params.examSessionId || '').trim();
   if (!cccd) return res.json({ valid: true });
@@ -596,10 +744,18 @@ app.delete('/api/admin/results', requireAdmin, async (req, res) => {
 });
 
 // GET /api/students/cccd/:cccd - Lookup student by CCCD / CMT + effective mode for their course
-app.get('/api/students/cccd/:cccd', (req, res) => {
+app.get('/api/students/cccd/:cccd', cccdLookupLimiter, (req, res) => {
+  const missBlock = cccdMissGuard.isBlocked(req);
+  if (missBlock.blocked) {
+    return res.status(429).json({
+      error: `Tra cứu sai số CCCD quá nhiều lần! Vui lòng kiểm tra lại số CCCD và thử lại sau ${missBlock.retryMin} phút.`
+    });
+  }
+
   const cccd = String(req.params.cccd || '').trim();
   const student = studentsMap[cccd];
   if (!student) {
+    cccdMissGuard.recordFailure(req);
     return res.status(404).json({ error: `Không tìm thấy học viên có số CCCD ${cccd}` });
   }
   const config = EXAM_CONFIGS[student.rank] || EXAM_CONFIGS['B'];
@@ -708,8 +864,8 @@ function shuffle(array) {
 }
 
 // POST /api/exam/generate
-app.post('/api/exam/generate', (req, res) => {
-  const { rank, sbd, cccd, examCode, deviceId } = req.body;
+app.post('/api/exam/generate', examGenerateLimiter, (req, res) => {
+  const { rank, sbd, cccd, examCode, deviceId } = req.body || {};
   const cleanCccd = String(cccd || '').trim();
   const student = cleanCccd ? studentsMap[cleanCccd] : null;
   const courseMode = getCourseMode(student?.course);
@@ -717,9 +873,16 @@ app.post('/api/exam/generate', (req, res) => {
   // Enforce exam code & max attempts ONLY in official 'exam' mode
   if (courseMode === 'exam') {
     if (examSettings.requireExamCode) {
+      const codeBlock = examCodeMissGuard.isBlocked(req);
+      if (codeBlock.blocked) {
+        return res.status(429).json({
+          error: `Nhập sai mã ca thi quá nhiều lần! Vui lòng thử lại sau ${codeBlock.retryMin} phút.`
+        });
+      }
       const expected = String(examSettings.examCode || '').trim().toUpperCase();
       const provided = String(examCode || '').trim().toUpperCase();
-      if (!provided || provided !== expected) {
+      if (!provided || !timingSafeCompare(provided, expected)) {
+        examCodeMissGuard.recordFailure(req);
         return res.status(403).json({ error: 'Mã ca thi không đúng hoặc chưa được nhập!' });
       }
     }
@@ -806,16 +969,14 @@ app.post('/api/exam/generate', (req, res) => {
       chapter_name: q.chapter_name,
       question: q.question,
       image: q.image ? `/images/${path.basename(q.image)}` : null,
-      options: q.options,
-      correct_option: q.correct_option,
-      is_critical: q.is_critical,
-      explanation: q.explanation
+      options: q.options
+      // SECURITY: Never send correct_option, explanation, or is_critical during an active exam!
     }))
   });
 });
 
 // POST /api/exam/submit
-app.post('/api/exam/submit', async (req, res) => {
+app.post('/api/exam/submit', examSubmitLimiter, async (req, res) => {
   const {
     rank = 'B',
     answers = {},
@@ -833,8 +994,11 @@ app.post('/api/exam/submit', async (req, res) => {
     webcamSnapshots = [],
     violations = [],
     autoSubmittedReason = ''
-  } = req.body;
+  } = req.body || {};
   const config = EXAM_CONFIGS[rank] || EXAM_CONFIGS['B'];
+  const safeQuestionIds = Array.isArray(questionIds) ? questionIds.slice(0, 100) : [];
+  const safeAnswers = answers && typeof answers === 'object' ? answers : {};
+  const safeViolations = Array.isArray(violations) ? violations.slice(0, 50) : [];
 
   let correctCount = 0;
   let wrongCount = 0;
@@ -842,11 +1006,11 @@ app.post('/api/exam/submit', async (req, res) => {
   let failedDueToCritical = false;
   const details = [];
 
-  questionIds.forEach((id, index) => {
+  safeQuestionIds.forEach((id, index) => {
     const q = questions.find(item => item.id === id);
     if (!q) return;
 
-    const rawAnswer = answers[id];
+    const rawAnswer = safeAnswers[id];
     let userAnswers = [];
     if (Array.isArray(rawAnswer)) {
       userAnswers = rawAnswer;
@@ -898,8 +1062,12 @@ app.post('/api/exam/submit', async (req, res) => {
     activeExamSessions.delete(cleanCccd);
   }
 
-  // Merge snapshots from PC webcam and/or Phone QR verify session (max 6)
-  let allSnapshots = Array.isArray(webcamSnapshots) ? webcamSnapshots.slice(0, 6) : [];
+  // Merge snapshots from PC webcam and/or Phone QR verify session (max 6, bounded size)
+  let allSnapshots = Array.isArray(webcamSnapshots)
+    ? webcamSnapshots
+      .filter(s => s && typeof s.photo === 'string' && s.photo.startsWith('data:image/') && s.photo.length <= 450_000)
+      .slice(0, 6)
+    : [];
   if (verifyToken && verifySessions.has(verifyToken)) {
     const sess = verifySessions.get(verifyToken);
     if (Array.isArray(sess.snapshots) && sess.snapshots.length > 0) {
@@ -916,7 +1084,7 @@ app.post('/api/exam/submit', async (req, res) => {
     1,
     Math.round((new Date(submittedIso).getTime() - new Date(startedIso).getTime()) / 1000)
   );
-  const clientIp = (req.headers['x-forwarded-for']?.split(',')[0] || req.socket.remoteAddress || '').trim();
+  const clientIp = getClientIp(req);
 
   const record = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -931,20 +1099,20 @@ app.post('/api/exam/submit', async (req, res) => {
     course: resolvedCourse,
     sbd: sbd || studentFromMap?.sbd || 2,
     rank,
-    totalQuestions: questionIds.length,
+    totalQuestions: safeQuestionIds.length,
     correctCount,
     wrongCount,
     unattemptedCount,
     passScore: config.passScore,
     passed,
     failedDueToCritical,
-    deviceId: String(deviceId || ''),
+    deviceId: String(deviceId || '').slice(0, 128),
     clientIp,
     verifyMethod,
     faceMatchScore: typeof faceMatchScore === 'number' ? faceMatchScore : null,
     snapshots: allSnapshots,
-    violations: Array.isArray(violations) ? violations : [],
-    autoSubmittedReason: String(autoSubmittedReason || ''),
+    violations: safeViolations,
+    autoSubmittedReason: String(autoSubmittedReason || '').slice(0, 300),
     details
   };
 
@@ -969,12 +1137,29 @@ if (fs.existsSync(CLIENT_DIST)) {
   });
 }
 
+// Clean JSON error handler (prevents leaking Express stack traces on malformed JSON or oversized payloads)
+app.use((err, req, res, next) => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large' || err.status === 413) {
+    return res.status(413).json({ error: 'Dữ liệu gửi lên vượt quá dung lượng cho phép!' });
+  }
+  if (err.type === 'entity.parse.failed' || err.status === 400) {
+    return res.status(400).json({ error: 'Định dạng dữ liệu JSON không hợp lệ!' });
+  }
+  console.error('Unhandled server error:', err.message);
+  return res.status(500).json({ error: 'Lỗi hệ thống nội bộ!' });
+});
+
 // Initialize MongoDB Atlas (or local JSON fallback), then start server
 async function startServer() {
   const loaded = await initStorage(DEFAULT_SETTINGS);
   studentsMap = loaded.studentsMap;
   examHistory = loaded.examHistory;
   examSettings = loaded.examSettings;
+
+  if ((process.env.NODE_ENV === 'production' || process.env.RENDER) && ADMIN_PASSWORD === 'admin123') {
+    console.warn('[SECURITY WARNING] ADMIN_PASS đang dùng mật khẩu mặc định! Hãy đổi ADMIN_PASS trên Render Environment Variables.');
+  }
 
   app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
