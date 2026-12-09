@@ -58,32 +58,36 @@ export default function Header({
           className={`nav-tab ${currentTab === 'exam' ? 'active' : ''}`}
           onClick={() => setCurrentTab('exam')}
         >
-          <Monitor size={17} />
-          <span>Phòng Thi Sát Hạch (Chuẩn Cục Đường Bộ)</span>
+          <Monitor size={18} style={{ flexShrink: 0 }} />
+          <span className="nav-label-full">Phòng Thi Sát Hạch (Chuẩn Cục Đường Bộ)</span>
+          <span className="nav-label-short">Phòng thi</span>
         </button>
 
         <button 
           className={`nav-tab ${currentTab === 'study' ? 'active' : ''}`}
           onClick={() => setCurrentTab('study')}
         >
-          <BookOpen size={17} />
-          <span>Ôn Tập 600 Câu Theo 6 Chương</span>
+          <BookOpen size={18} style={{ flexShrink: 0 }} />
+          <span className="nav-label-full">Ôn Tập 600 Câu Theo 6 Chương</span>
+          <span className="nav-label-short">Ôn 600 câu</span>
         </button>
 
         <button 
           className={`nav-tab ${currentTab === 'critical' ? 'active' : ''}`}
           onClick={() => setCurrentTab('critical')}
         >
-          <AlertTriangle size={17} color="#ef4444" />
-          <span>60 Câu Điểm Liệt (Sai là Trượt)</span>
+          <AlertTriangle size={18} color="#ef4444" style={{ flexShrink: 0 }} />
+          <span className="nav-label-full">60 Câu Điểm Liệt (Sai là Trượt)</span>
+          <span className="nav-label-short">Điểm liệt</span>
         </button>
 
         <button 
           className={`nav-tab ${currentTab === 'help' ? 'active' : ''}`}
           onClick={() => setCurrentTab('help')}
         >
-          <HelpCircle size={17} />
-          <span>Hướng Dẫn Phím Tắt Thao Tác</span>
+          <HelpCircle size={18} style={{ flexShrink: 0 }} />
+          <span className="nav-label-full">Hướng Dẫn Phím Tắt Thao Tác</span>
+          <span className="nav-label-short">Hướng dẫn</span>
         </button>
       </nav>
     </header>
