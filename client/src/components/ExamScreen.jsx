@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { User, ZoomIn, AlertOctagon, ShieldAlert, Camera } from 'lucide-react';
+import { User, ZoomIn, AlertOctagon, ShieldAlert, Camera, ChevronLeft, ChevronRight, LayoutGrid, X } from 'lucide-react';
 import { captureVideoFrameToJpeg } from '../utils/deviceFingerprint';
 
 export default function ExamScreen({
@@ -19,6 +19,7 @@ export default function ExamScreen({
   const [answers, setAnswers] = useState({});
   const [timeLeft, setTimeLeft] = useState(examData?.durationSeconds || 20 * 60);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [showMobilePalette, setShowMobilePalette] = useState(false);
 
   // Anti-cheat & Proctoring state
   const [violations, setViolations] = useState([]);
@@ -378,96 +379,120 @@ export default function ExamScreen({
   const currentSelectedOptions = answers[currentQuestion.id] || [];
 
   return (
-    <div style={{
-      display: 'flex',
-      flexDirection: 'column',
-      width: '100vw',
-      height: '100vh',
-      maxHeight: '100vh',
-      background: '#0080c0', /* Authentic cyan/sky-blue software frame */
-      border: '4px solid #0080c0',
-      userSelect: 'none',
-      boxSizing: 'border-box',
-      overflow: 'hidden'
-    }}>
+    <div className="cuc-exam-root">
       {/* Top golden border line */}
       <div style={{ height: '4px', background: '#f5ba14', width: '100%', flexShrink: 0 }} />
       {/* Hidden video element for periodic proctoring snapshots */}
       <video ref={hiddenVideoRef} muted playsInline style={{ display: 'none' }} />
 
-      {/* Main Examination Frame */}
-      <div style={{
-        display: 'flex',
-        flex: 1,
-        gap: '6px',
-        padding: '6px',
-        overflow: 'hidden'
-      }}>
-        {/* ================= LEFT SECTION: Question & Bottom Info ================= */}
-        <div style={{
-          flex: isTwoColumns ? '1 1 73%' : '1 1 67%',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '6px',
-          overflow: 'hidden'
-        }}>
-          {/* Main Question Box */}
-          <div style={{
-            background: '#ffffff',
-            border: '2px solid #003366',
-            borderRadius: '4px',
-            flex: 1,
-            padding: '20px 26px',
-            display: 'flex',
-            flexDirection: 'column',
-            overflowY: 'auto'
-          }}>
-            {/* Question Text in DARK RED */}
-            <div style={{
-              color: '#990000',
-              fontSize: '20px',
-              fontWeight: 800,
-              lineHeight: 1.5,
-              marginBottom: '20px'
+      {/* ================= MOBILE-ONLY COMPACT EXAM HEADER (<= 960px) ================= */}
+      <div className="cuc-mobile-topbar">
+        <div className="cuc-mobile-topbar-row">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+            <span style={{
+              background: '#ffde59',
+              color: '#002244',
+              fontWeight: 900,
+              fontSize: '12px',
+              padding: '2px 7px',
+              borderRadius: '4px',
+              flexShrink: 0
             }}>
+              Hạng {rank}
+            </span>
+            <span style={{ fontWeight: 800, fontSize: '14px', whiteSpace: 'nowrap' }}>
+              Câu {currentIndex + 1}/{questions.length}
+            </span>
+            {webcamActive && (
+              <span title="Đang bật camera giám sát" style={{ color: '#4ade80', display: 'inline-flex', alignItems: 'center' }}>
+                <Camera size={14} />
+              </span>
+            )}
+            {violations.length > 0 && (
+              <span style={{
+                background: '#dc2626',
+                color: '#fff',
+                fontSize: '11px',
+                fontWeight: 800,
+                padding: '1px 6px',
+                borderRadius: '10px',
+                flexShrink: 0
+              }}>
+                ⚠ {violations.length}/{maxViolations}
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <div style={{
+              background: timeLeft < 120 ? '#dc2626' : 'rgba(255,255,255,0.14)',
+              border: '1px solid rgba(255,255,255,0.28)',
+              padding: '3px 9px',
+              borderRadius: '5px',
+              fontFamily: 'Consolas, monospace',
+              fontWeight: 900,
+              fontSize: '16px',
+              color: '#ffffff'
+            }}>
+              {formatTime(timeLeft)}
+            </div>
+            <button
+              type="button"
+              onClick={() => handleFinish(false)}
+              style={{
+                background: '#dc2626',
+                color: '#ffffff',
+                border: '1px solid #fca5a5',
+                borderRadius: '5px',
+                padding: '5px 10px',
+                fontWeight: 900,
+                fontSize: '12.5px',
+                letterSpacing: '0.3px'
+              }}
+            >
+              KẾT THÚC
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="cuc-mobile-progress-track">
+            <div className="cuc-mobile-progress-fill" style={{ width: `${progressPercent}%` }} />
+          </div>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: '#e2e8f0', whiteSpace: 'nowrap' }}>
+            Đã làm {answeredCount}/{questions.length}
+          </span>
+        </div>
+      </div>
+
+      {/* Main Examination Frame */}
+      <div className="cuc-exam-main">
+        {/* ================= LEFT SECTION: Question & Bottom Info ================= */}
+        <div className={`cuc-exam-left ${isTwoColumns ? 'is-two-col' : 'is-three-col'}`}>
+          {/* Main Question Box */}
+          <div className="cuc-exam-qbox">
+            {/* Question Text in DARK RED */}
+            <div className="cuc-exam-qtext">
               {currentQuestion.question}
             </div>
 
             {/* Answer Options & Optional Illustration Image */}
-            <div style={{
-              display: 'flex',
-              flex: 1,
-              gap: '24px',
-              alignItems: 'flex-start'
-            }}>
+            <div className="cuc-exam-qcontent">
               {/* Answers text list: 100% full width if no image, or 58% width if image present */}
-              <div style={{
-                flex: hasImage ? '1 1 58%' : '1 1 100%',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '14px'
-              }}>
+              <div className={`cuc-exam-options ${hasImage ? 'has-image' : ''}`}>
                 {currentQuestion.options.map((opt, idx) => {
                   const optNum = idx + 1;
+                  const isOptSelected = currentSelectedOptions.includes(optNum);
 
                   return (
                     <div
                       key={idx}
+                      className={`cuc-exam-option-row ${isOptSelected ? 'is-selected' : ''}`}
                       onClick={() => handleToggleOption(optNum, currentQuestion.id)}
-                      style={{
-                        fontSize: '17px',
-                        lineHeight: 1.6,
-                        color: '#000000',
-                        fontWeight: 500,
-                        cursor: 'pointer',
-                        padding: '4px 0',
-                        background: 'transparent',
-                        border: 'none',
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: '6px'
-                      }}
                     >
+                      <span className="cuc-exam-mobile-badge">
+                        {isOptSelected ? '✓' : optNum}
+                      </span>
                       <span style={{ fontWeight: 800, minWidth: '24px', color: '#000000' }}>
                         {optNum}-
                       </span>
@@ -479,28 +504,11 @@ export default function ExamScreen({
 
               {/* Only show image if question actually has an image (No artificial logo) */}
               {hasImage && (
-                <div style={{
-                  flex: '0 0 40%',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '10px',
-                  background: '#f8fafc',
-                  border: '1px solid #cbd5e1',
-                  borderRadius: '6px'
-                }}>
+                <div className="cuc-exam-imgbox">
                   <img
                     src={currentQuestion.image}
                     alt={`Minh họa câu ${currentQuestion.id}`}
                     onClick={() => onOpenImageModal(currentQuestion.image)}
-                    style={{
-                      maxHeight: '260px',
-                      maxWidth: '100%',
-                      objectFit: 'contain',
-                      cursor: 'zoom-in',
-                      borderRadius: '4px'
-                    }}
                     title="Nhấn vào hình để phóng to"
                   />
                   <div style={{ fontSize: '12px', color: '#64748b', marginTop: '6px' }}>
@@ -512,8 +520,8 @@ export default function ExamScreen({
             </div>
           </div>
 
-          {/* Bottom Progress Bar & Candidate Info */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', flexShrink: 0 }}>
+          {/* Bottom Progress Bar & Candidate Info (Desktop only) */}
+          <div className="cuc-exam-bottom-desktop">
             {/* Red Progress Bar */}
             <div style={{
               height: '18px',
@@ -648,18 +656,8 @@ export default function ExamScreen({
           </div>
         </div>
 
-        {/* ================= RIGHT SECTION: Countdown & Question Matrix ================= */}
-        <div style={{
-          flex: isTwoColumns ? '0 0 27%' : '0 0 33%',
-          background: '#ffffff',
-          border: '2px solid #003366',
-          borderRadius: '4px',
-          display: 'flex',
-          flexDirection: 'column',
-          padding: '4px',
-          boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-          overflow: 'hidden'
-        }}>
+        {/* ================= RIGHT SECTION: Countdown & Question Matrix (Desktop) ================= */}
+        <div className={`cuc-exam-right ${isTwoColumns ? 'is-two-col' : 'is-three-col'}`}>
           {/* Top: Countdown Timer */}
           <div style={{
             background: '#e6f2ff',
@@ -829,6 +827,245 @@ export default function ExamScreen({
           </button>
         </div>
       </div>
+
+      {/* ================= MOBILE-ONLY BOTTOM NAVIGATION BAR (<= 960px) ================= */}
+      <div className="cuc-mobile-bottombar">
+        <button
+          type="button"
+          disabled={currentIndex === 0}
+          onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
+          style={{
+            flex: '1 1 0',
+            padding: '10px 8px',
+            borderRadius: '8px',
+            border: '1px solid #cbd5e1',
+            background: currentIndex === 0 ? '#f1f5f9' : '#ffffff',
+            color: currentIndex === 0 ? '#94a3b8' : '#0f172a',
+            fontWeight: 800,
+            fontSize: '13.5px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '4px'
+          }}
+        >
+          <ChevronLeft size={17} />
+          <span>Câu trước</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowMobilePalette(true)}
+          style={{
+            flex: '1.15 1 0',
+            padding: '10px 8px',
+            borderRadius: '8px',
+            border: '1.5px solid #005090',
+            background: '#eff6ff',
+            color: '#003366',
+            fontWeight: 800,
+            fontSize: '13.5px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px'
+          }}
+        >
+          <LayoutGrid size={16} />
+          <span>DS Câu ({answeredCount}/{questions.length})</span>
+        </button>
+
+        {currentIndex < questions.length - 1 ? (
+          <button
+            type="button"
+            onClick={() => setCurrentIndex(prev => Math.min(questions.length - 1, prev + 1))}
+            style={{
+              flex: '1 1 0',
+              padding: '10px 8px',
+              borderRadius: '8px',
+              border: 'none',
+              background: '#005090',
+              color: '#ffffff',
+              fontWeight: 800,
+              fontSize: '13.5px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px'
+            }}
+          >
+            <span>Câu sau</span>
+            <ChevronRight size={17} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => handleFinish(false)}
+            style={{
+              flex: '1 1 0',
+              padding: '10px 8px',
+              borderRadius: '8px',
+              border: 'none',
+              background: '#dc2626',
+              color: '#ffffff',
+              fontWeight: 900,
+              fontSize: '13.5px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px'
+            }}
+          >
+            <span>Nộp bài</span>
+          </button>
+        )}
+      </div>
+
+      {/* ================= MOBILE QUESTION PALETTE DRAWER (<= 960px) ================= */}
+      {showMobilePalette && (
+        <div
+          className="cuc-mobile-drawer-overlay"
+          onClick={() => setShowMobilePalette(false)}
+        >
+          <div
+            className="cuc-mobile-drawer"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Drawer Header */}
+            <div style={{
+              background: '#003366',
+              color: '#ffffff',
+              padding: '12px 16px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexShrink: 0
+            }}>
+              <div>
+                <div style={{ fontWeight: 900, fontSize: '14.5px' }}>
+                  DANH SÁCH CÂU HỎI ({answeredCount}/{questions.length} ĐÃ LÀM)
+                </div>
+                <div style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '2px' }}>
+                  {candidateInfo?.name || `THÍ SINH SỐ ${sbd || 2}`} • SBD: {sbd || 2} • Hạng {rank}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMobilePalette(false)}
+                style={{
+                  background: 'rgba(255,255,255,0.18)',
+                  border: 'none',
+                  color: '#ffffff',
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '6px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* 5-Column Question Number Grid */}
+            <div className="cuc-mobile-palette-grid">
+              {questions.map((q, idx) => {
+                const isCurrent = idx === currentIndex;
+                const chosen = answers[q.id] || [];
+                const isAnswered = chosen.length > 0;
+
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => {
+                      setCurrentIndex(idx);
+                      setShowMobilePalette(false);
+                    }}
+                    style={{
+                      padding: '8px 4px',
+                      borderRadius: '7px',
+                      border: isCurrent
+                        ? '2px solid #cc0000'
+                        : isAnswered
+                          ? '1.5px solid #16a34a'
+                          : '1px solid #cbd5e1',
+                      background: isCurrent
+                        ? '#ff9999'
+                        : isAnswered
+                          ? '#dcfce7'
+                          : '#f8fafc',
+                      color: isCurrent ? '#7f1d1d' : isAnswered ? '#166534' : '#334155',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '2px'
+                    }}
+                  >
+                    <span style={{ fontWeight: 900, fontSize: '14px', lineHeight: 1.1 }}>{idx + 1}</span>
+                    <span style={{
+                      fontSize: '10.5px',
+                      fontWeight: 800,
+                      color: isAnswered ? '#15803d' : '#94a3b8',
+                      lineHeight: 1.1
+                    }}>
+                      {isAnswered ? `Ý ${chosen.join(',')}` : '—'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Drawer Footer */}
+            <div style={{
+              padding: '10px 14px calc(12px + env(safe-area-inset-bottom, 0px))',
+              borderTop: '1px solid #e2e8f0',
+              background: '#f8fafc',
+              display: 'flex',
+              gap: '10px',
+              flexShrink: 0
+            }}>
+              <button
+                type="button"
+                onClick={() => setShowMobilePalette(false)}
+                style={{
+                  flex: 1,
+                  padding: '10px',
+                  borderRadius: '7px',
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#334155',
+                  fontWeight: 700,
+                  fontSize: '14px'
+                }}
+              >
+                Tiếp tục làm bài
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobilePalette(false);
+                  handleFinish(false);
+                }}
+                style={{
+                  flex: 1,
+                  padding: '10px',
+                  borderRadius: '7px',
+                  border: 'none',
+                  background: '#dc2626',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '14px'
+                }}
+              >
+                KẾT THÚC BÀI THI
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Confirmation Modal */}
       {showConfirmModal && (

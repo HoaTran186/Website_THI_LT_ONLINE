@@ -15,19 +15,7 @@ export default function Header({
       {/* Official Top Banner */}
       <div className="gov-banner">
         <div className="gov-banner-title">
-          <div style={{
-            width: '50px',
-            height: '50px',
-            background: '#ffffff',
-            borderRadius: '50%',
-            padding: '2px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
-            border: '2px solid #ffde59',
-            flexShrink: 0
-          }}>
+          <div className="gov-logo-wrap">
             <img 
               src="/logo-songtien.png" 
               alt="Logo Sông Tiền" 
@@ -40,7 +28,7 @@ export default function Header({
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
           {/* Fullscreen toggle button */}
           <button 
             onClick={toggleFullscreen} 
@@ -49,7 +37,7 @@ export default function Header({
               background: 'rgba(255, 255, 255, 0.15)',
               border: '1px solid rgba(255,255,255,0.3)',
               color: '#ffffff',
-              padding: '6px 12px',
+              padding: '6px 10px',
               borderRadius: '4px',
               display: 'flex',
               alignItems: 'center',
@@ -59,7 +47,7 @@ export default function Header({
             }}
           >
             {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-            <span>{isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</span>
+            <span className="fullscreen-btn-label">{isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}</span>
           </button>
         </div>
       </div>

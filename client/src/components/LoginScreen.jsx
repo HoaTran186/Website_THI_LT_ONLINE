@@ -142,15 +142,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
   };
 
   return (
-    <div style={{
-      minHeight: '88vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '24px 16px',
-      background: '#9ec4e4', /* Authentic Windows desktop backdrop */
-      fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif"
-    }}>
+    <div className="login-backdrop">
       {/* Windows Dialog Window */}
       <div style={{
         maxWidth: '700px',
@@ -163,21 +155,22 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
       }}>
         {/* Windows Titlebar */}
         <div style={{
-          height: '32px',
+          minHeight: '32px',
           background: 'linear-gradient(180deg, #ffffff 0%, #e6eff7 100%)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          padding: '0 10px',
+          padding: '4px 10px',
           borderBottom: '1px solid #c2d5e6',
-          fontSize: '13px',
+          fontSize: '12.5px',
           fontWeight: 700,
           color: '#1a3b5c',
-          userSelect: 'none'
+          userSelect: 'none',
+          gap: '8px'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <img src="/logo-songtien.png" alt="Logo Sông Tiền" style={{ width: '20px', height: '20px', objectFit: 'contain' }} />
-            <span>PHẦN MỀM TỰ LUYỆN SÁT HẠCH LÝ THUYẾT</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+            <img src="/logo-songtien.png" alt="Logo Sông Tiền" style={{ width: '20px', height: '20px', objectFit: 'contain', flexShrink: 0 }} />
+            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>PHẦN MỀM TỰ LUYỆN SÁT HẠCH LÝ THUYẾT</span>
           </div>
           <div
             onClick={() => {
@@ -194,7 +187,8 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
               cursor: 'pointer',
               fontSize: '13px',
               color: '#555',
-              borderRadius: '2px'
+              borderRadius: '2px',
+              flexShrink: 0
             }}
             title="Xóa trắng"
           >
@@ -205,7 +199,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
         {/* High-Tech Banner Graphic */}
         <div style={{
           background: 'linear-gradient(90deg, #021a38 0%, #06396e 35%, #086144 80%, #03482a 100%)',
-          padding: '14px 20px',
+          padding: '14px 16px',
           position: 'relative',
           overflow: 'hidden',
           borderBottom: '3px solid #ff6666'
@@ -220,51 +214,32 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
             clipPath: 'polygon(0 0, 100% 0, 85% 100%, 0 100%)'
           }} />
 
-          <h1 style={{
-            fontSize: '21px',
-            fontWeight: 900,
-            color: '#ffffff',
-            textAlign: 'center',
-            letterSpacing: '0.6px',
-            textShadow: '0 2px 4px rgba(0,0,0,0.6)',
-            margin: '4px 0 0 0',
-            textTransform: 'uppercase'
-          }}>
+          <h1 className="login-banner-title">
             TỰ LUYỆN SÁT HẠCH LÝ THUYẾT 600 CÂU
           </h1>
         </div>
 
         {/* Form Body - Light Cream / Ivory Container */}
-        <div style={{
-          background: '#fcfbee',
-          padding: '22px 28px 18px 28px',
-          fontSize: '14px',
-          color: '#000080'
-        }}>
+        <div className="login-body">
           {/* Grid Layout: Controls + Nút Kiểm Tra */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '115px 1fr 180px',
-            gap: '12px 14px',
-            alignItems: 'center'
-          }}>
+          <div className="login-form-grid">
             {/* Row 1: Đơn vị */}
             <label style={{ fontWeight: 800, color: '#000080' }}>
               Đơn vị:
             </label>
-            <div style={{
-              gridColumn: '2 / 4',
+            <div className="login-span-full" style={{
               background: '#ffffff',
               border: '1px solid #7f9db9',
               borderRadius: '2px',
-              padding: '6px 12px',
+              padding: '7px 12px',
               fontSize: '12.5px',
               fontWeight: 800,
               color: '#000000',
               display: 'flex',
               justifyContent: 'space-between',
               alignItems: 'center',
-              boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.06)'
+              boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.06)',
+              minWidth: 0
             }}>
               <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 TRUNG TÂM GDNN ĐÀO TẠO VÀ SÁT HẠCH LÁI XE SÔNG TIỀN
@@ -280,7 +255,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
               background: '#ffffff',
               border: '1px solid #7f9db9',
               borderRadius: '2px',
-              padding: '6px 12px',
+              padding: '7px 12px',
               fontSize: '13px',
               fontWeight: 700,
               color: '#000000',
@@ -293,17 +268,48 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
               <span style={{ fontSize: '10px', color: '#555' }}>▼</span>
             </div>
 
-            {/* Nút "Kiểm tra thông tin thí sinh" */}
+            {/* Row 3: Số CCCD */}
+            <label style={{ fontWeight: 800, color: '#000080' }}>
+              Số CCCD:
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={cccdInput}
+                onChange={(e) => {
+                  setCccdInput(e.target.value);
+                  setCheckedInfo(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleCheckInfo();
+                  }
+                }}
+                placeholder="Nhập số CCCD..."
+                style={{
+                  width: '100%',
+                  padding: '8px 12px',
+                  fontSize: '16px',
+                  fontWeight: 900,
+                  color: '#004080',
+                  border: '2px solid #005090',
+                  borderRadius: '3px',
+                  background: '#ffffff',
+                  outline: 'none',
+                  boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.1)'
+                }}
+              />
+            </div>
+
+            {/* Nút "Kiểm tra thông tin thí sinh" (Col 3 Rows 2-3 on Desktop, right under CCCD on Mobile) */}
             <button
               type="button"
+              className="login-check-btn"
               onClick={handleCheckInfo}
               disabled={checking}
               style={{
-                gridColumn: '3 / 4',
-                gridRow: '2 / 4',
-                height: '100%',
-                minHeight: '74px',
-                padding: '8px 12px',
                 background: 'linear-gradient(180deg, #fff3e6 0%, #fbd5b5 100%)',
                 border: '1px solid #d99b66',
                 borderRadius: '3px',
@@ -331,41 +337,6 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
               {!checking && <span>thông tin thí sinh</span>}
             </button>
 
-            {/* Row 3: Số CCCD */}
-            <label style={{ fontWeight: 800, color: '#000080' }}>
-              Số CCCD:
-            </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <input
-                type="text"
-                value={cccdInput}
-                onChange={(e) => {
-                  setCccdInput(e.target.value);
-                  setCheckedInfo(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleCheckInfo();
-                  }
-                }}
-                placeholder="Nhập số CCCD..."
-                style={{
-                  width: '100%',
-                  padding: '6px 12px',
-                  fontSize: '15px',
-                  fontWeight: 900,
-                  color: '#004080',
-                  border: '2px solid #005090',
-                  borderRadius: '2px',
-                  background: '#ffffff',
-                  outline: 'none',
-                  boxShadow: 'inset 0 1px 3px rgba(0,0,0,0.1)'
-                }}
-                autoFocus
-              />
-            </div>
-
             {/* Optional Row 4: Mã ca thi (only shown when this student's course is in OFFICIAL EXAM mode AND Admin enabled requireExamCode) */}
             {checkedInfo?.effectiveSettings?.requireExamCode && (
               <>
@@ -373,9 +344,10 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
                   <KeyRound size={14} />
                   <span>Mã ca thi:</span>
                 </label>
-                <div style={{ gridColumn: '2 / 4', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div className="login-code-wrap">
                   <input
                     type="text"
+                    className="login-code-input"
                     value={examCodeInput}
                     onChange={(e) => {
                       setExamCodeInput(e.target.value.toUpperCase());
@@ -383,13 +355,12 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
                     }}
                     placeholder="Nhập mã ca thi do giám thị cung cấp..."
                     style={{
-                      width: '260px',
-                      padding: '6px 12px',
-                      fontSize: '14px',
+                      padding: '8px 12px',
+                      fontSize: '16px',
                       fontWeight: 800,
                       color: '#991b1b',
                       border: '2px solid #dc2626',
-                      borderRadius: '2px',
+                      borderRadius: '3px',
                       background: '#fff5f5',
                       outline: 'none',
                       textTransform: 'uppercase'
@@ -405,12 +376,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
 
           {/* Error Message Notice */}
           {errorMsg && (
-            <div style={{
-              margin: '10px 0 0 129px',
-              color: '#d32f2f',
-              fontSize: '12px',
-              fontWeight: 700
-            }}>
+            <div className="login-error-msg">
               ⚠ {errorMsg}
             </div>
           )}
@@ -422,11 +388,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
           }} />
 
           {/* Candidate Details */}
-          <div style={{
-            display: 'flex',
-            gap: '26px',
-            alignItems: 'center'
-          }}>
+          <div className="login-candidate-box">
             {/* 3x4 Portrait frame */}
             <div style={{
               width: '108px',
@@ -465,6 +427,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
             {/* Information fields */}
             <div style={{
               flex: 1,
+              width: '100%',
               display: 'flex',
               flexDirection: 'column',
               gap: '9px',
@@ -472,8 +435,8 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
               color: '#000080',
               fontWeight: 600
             }}>
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span style={{ width: '110px', fontWeight: 800, color: '#000080' }}>Loại GPLX:</span>
+              <div className="login-info-row">
+                <span className="login-info-label">Loại GPLX:</span>
                 <strong style={{
                   color: checkedInfo ? '#cc0000' : '#000080',
                   fontSize: '15px',
@@ -483,8 +446,8 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
                 </strong>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span style={{ width: '110px', fontWeight: 800, color: '#000080' }}>Họ tên:</span>
+              <div className="login-info-row">
+                <span className="login-info-label">Họ tên:</span>
                 <strong style={{
                   color: checkedInfo ? '#003366' : '#000080',
                   textTransform: 'uppercase',
@@ -495,22 +458,22 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
                 </strong>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span style={{ width: '110px', fontWeight: 800, color: '#000080' }}>Ngày sinh:</span>
+              <div className="login-info-row">
+                <span className="login-info-label">Ngày sinh:</span>
                 <span style={{ color: '#000000', fontWeight: 600 }}>
                   {checkedInfo ? checkedInfo.dob : '-'}
                 </span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span style={{ width: '110px', fontWeight: 800, color: '#000080' }}>Số CMT/CCCD:</span>
-                <span style={{ color: '#000000', fontWeight: 600 }}>
+              <div className="login-info-row">
+                <span className="login-info-label">Số CMT/CCCD:</span>
+                <span style={{ color: '#000000', fontWeight: 600, wordBreak: 'break-all' }}>
                   {checkedInfo ? checkedInfo.cccd : '-'}
                 </span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <span style={{ width: '110px', fontWeight: 800, color: '#000080' }}>Địa chỉ:</span>
+              <div className="login-info-row">
+                <span className="login-info-label">Địa chỉ:</span>
                 <span style={{ color: '#000000', fontWeight: 600 }}>
                   {checkedInfo ? checkedInfo.address : '-'}
                 </span>
@@ -520,14 +483,7 @@ export default function LoginScreen({ onStartExam, onReviewLastExam, hasPrevious
         </div>
 
         {/* Bottom Action Buttons Bar */}
-        <div style={{
-          background: '#f0f0e0',
-          padding: '14px 20px',
-          borderTop: '1px solid #d4d4c4',
-          display: 'flex',
-          justifyContent: 'center',
-          gap: '14px'
-        }}>
+        <div className="login-actions-bar">
           {/* Nút 1: Vào tập luyện - Khóa khi chưa kiểm tra thông tin */}
           <button
             type="button"

@@ -11,15 +11,8 @@ export default function ExamReview({ result, onBackToResult, onRetry, onOpenImag
   return (
     <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
       {/* Review Header Banner */}
-      <div style={{
-        background: '#1e293b',
-        color: '#ffffff',
-        padding: '12px 20px',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center'
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+      <div className="review-topbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <button 
             className="btn-nav"
             onClick={onBackToResult}
@@ -27,7 +20,7 @@ export default function ExamReview({ result, onBackToResult, onRetry, onOpenImag
           >
             ← Bảng kết quả
           </button>
-          <span style={{ fontWeight: 800, fontSize: '16px' }}>
+          <span style={{ fontWeight: 800, fontSize: '14.5px' }}>
             XEM LẠI BÀI THI - HẠNG {result.rank} ({result.correctCount}/{result.totalQuestions} ĐÚNG)
           </span>
         </div>

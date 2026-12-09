@@ -69,19 +69,19 @@ export default function StudyScreen({ initialChapter = null, onOpenImageModal })
   };
 
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '20px', width: '100%' }}>
+    <div className="study-container">
       {/* Control Filter Bar */}
       <div style={{
         background: '#ffffff',
-        padding: '16px 20px',
+        padding: '14px 16px',
         borderRadius: '8px',
         border: '1px solid #cbd5e1',
-        marginBottom: '20px',
+        marginBottom: '16px',
         boxShadow: '0 2px 4px rgba(0,0,0,0.04)'
       }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
           {/* Chapter select */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 300px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 260px', minWidth: 0 }}>
             <BookOpen size={18} color="#0284c7" />
             <select
               value={selectedChapter}
@@ -178,8 +178,8 @@ export default function StudyScreen({ initialChapter = null, onOpenImageModal })
                   boxShadow: '0 2px 4px rgba(0,0,0,0.03)'
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span style={{
                       background: '#003366',
                       color: '#ffffff',
@@ -327,7 +327,7 @@ export default function StudyScreen({ initialChapter = null, onOpenImageModal })
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', alignItems: 'center', marginTop: '30px' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', alignItems: 'center', marginTop: '24px', flexWrap: 'wrap' }}>
           <button
             className="btn-nav"
             disabled={page <= 1}

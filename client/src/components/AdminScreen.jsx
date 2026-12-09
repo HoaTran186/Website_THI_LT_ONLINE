@@ -347,17 +347,19 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
         <div style={{
           background: '#0f172a',
           color: '#ffde59',
-          padding: '8px 20px',
+          padding: '10px 14px',
           fontSize: '13px',
           fontWeight: 700,
           display: 'flex',
           justifyContent: 'space-between',
-          alignItems: 'center'
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '8px'
         }}>
           <span>
             📋 ĐANG XEM BÀI LÀM CỦA: {reviewRecord.studentName} — CCCD: {reviewRecord.cccd || '-'} — Nộp lúc: {formatDateTime(reviewRecord.submittedAt)}
           </span>
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             {(reviewRecord.examMode || 'exam') === 'exam' && (
               <button
                 type="button"
@@ -683,7 +685,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
   };
 
   return (
-    <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '20px', width: '100%' }}>
+    <div className="admin-container">
       {/* Hidden file input */}
       <input
         ref={fileInputRef}
@@ -739,7 +741,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div className="admin-tabs">
           <button
             type="button"
             onClick={() => setSubTab('students')}
@@ -934,7 +936,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                   • <strong>Thi chính thức:</strong> Bắt buộc <strong>xác thực khuôn mặt AI ≥ {settings.minFaceMatchScore || 70}%</strong>, áp dụng chống gian lận và cho phép Admin <strong>xuất Biên bản PDF</strong>.
                 </p>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '10px' }}>
+              <div className="admin-course-grid">
                 {courses.map(c => {
                   const currentMode = settings.courseModes?.[c] === 'exam' ? 'exam' : 'practice';
                   const stCount = students.filter(s => s.course === c).length;
@@ -944,6 +946,8 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '10px',
                       padding: '10px 14px',
                       borderRadius: '8px',
                       background: currentMode === 'exam' ? '#fff5f5' : '#f8fafc',
@@ -953,7 +957,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                         <div style={{ fontWeight: 900, fontSize: '14px', color: '#0f172a' }}>Khóa: {c}</div>
                         <div style={{ fontSize: '12px', color: '#64748b' }}>{stCount} học viên</div>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                         <div style={{ display: 'flex', background: '#e2e8f0', borderRadius: '6px', padding: '3px', gap: '3px' }}>
                           <button
                             type="button"
@@ -1030,7 +1034,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1 }}>
-                <div style={{ position: 'relative', minWidth: '240px', flex: '0 1 280px' }}>
+                <div style={{ position: 'relative', minWidth: 'min(100%, 220px)', flex: '1 1 240px' }}>
                   <Search size={16} color="#64748b" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
                   <input
                     type="text"
@@ -1085,7 +1089,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                 Chưa có học viên nào khớp với bộ lọc.
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
+              <div className="admin-table-wrap">
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
                   <thead>
                     <tr style={{ background: '#f1f5f9', color: '#0f172a', textAlign: 'left' }}>
@@ -1212,7 +1216,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
           {/* Filter Bar */}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: 1 }}>
-              <div style={{ position: 'relative', minWidth: '250px', flex: '0 1 300px' }}>
+              <div style={{ position: 'relative', minWidth: 'min(100%, 220px)', flex: '1 1 240px' }}>
                 <Search size={16} color="#64748b" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
                   type="text"
@@ -1276,7 +1280,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
               Chưa có bài làm nào được ghi nhận. Khi học viên nộp bài thi, kết quả sẽ tự động lưu tại đây.
             </div>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
+            <div className="admin-table-wrap">
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
                 <thead>
                   <tr style={{ background: '#f1f5f9', color: '#0f172a', textAlign: 'left' }}>
@@ -1469,12 +1473,12 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                 />
                 <span>Bắt buộc xác thực khuôn mặt (Tự động Webcam / Quét mã QR điện thoại)</span>
               </label>
-              <div style={{ fontSize: '12.5px', color: '#475569', marginTop: '6px', marginLeft: '28px' }}>
+              <div className="admin-setting-indent" style={{ fontSize: '12.5px', color: '#475569', marginTop: '6px' }}>
                 Nếu máy tính có Webcam sẽ chụp tự động đầu giờ và định kỳ trong lúc thi. Nếu máy không có Webcam sẽ tự động hiện mã QR để học viên dùng điện thoại chụp ảnh đối chiếu với ảnh BC1.
               </div>
               {settings.requireCameraVerify && (
-                <div style={{ marginTop: '10px', marginLeft: '28px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div className="admin-setting-indent" style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 700, color: '#003366' }}>Ngưỡng AI so khớp khuôn mặt tối thiểu (%):</span>
                     <input
                       type="number"
@@ -1486,7 +1490,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                     />
                     <span style={{ color: '#64748b' }}>% (Mặc định: <strong>70%</strong> — dưới ngưỡng sẽ chặn không cho vào thi)</span>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 700, color: '#334155' }}>Chu kỳ chụp ảnh giám sát Webcam (giây):</span>
                     <input
                       type="number"
@@ -1509,15 +1513,15 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                   type="checkbox"
                   checked={settings.antiCheatTabSwitch}
                   onChange={(e) => setSettings(prev => ({ ...prev, antiCheatTabSwitch: e.target.checked }))}
-                  style={{ width: '18px', height: '18px' }}
+                  style={{ width: '18px', height: '18px', flexShrink: 0 }}
                 />
                 <span>Chống chuyển Tab, thoát Toàn màn hình &amp; chặn Copy/Chuột phải</span>
               </label>
-              <div style={{ fontSize: '12.5px', color: '#475569', marginTop: '6px', marginLeft: '28px' }}>
+              <div className="admin-setting-indent" style={{ fontSize: '12.5px', color: '#475569', marginTop: '6px' }}>
                 Cảnh báo ngay khi thí sinh chuyển sang tab khác (Google/Zalo) hoặc thoát Fullscreen, lưu nhật ký vi phạm + chụp ảnh bằng chứng gửi về Admin.
               </div>
               {settings.antiCheatTabSwitch && (
-                <div style={{ marginTop: '10px', marginLeft: '28px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '13px' }}>
+                <div className="admin-setting-indent" style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '13px' }}>
                   <span style={{ fontWeight: 700, color: '#334155' }}>Tự động thu bài sau số lần vi phạm:</span>
                   <input
                     type="number"
@@ -1539,14 +1543,14 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                   type="checkbox"
                   checked={settings.requireExamCode}
                   onChange={(e) => setSettings(prev => ({ ...prev, requireExamCode: e.target.checked }))}
-                  style={{ width: '18px', height: '18px' }}
+                  style={{ width: '18px', height: '18px', flexShrink: 0 }}
                 />
                 <span>Yêu cầu nhập Mã ca thi (Chặn học viên tự ý mở thi ngoài giờ)</span>
               </label>
-              <div style={{ fontSize: '12.5px', color: '#7f1d1d', marginTop: '6px', marginLeft: '28px' }}>
+              <div className="admin-setting-indent" style={{ fontSize: '12.5px', color: '#7f1d1d', marginTop: '6px' }}>
                 Khi bật, màn hình đăng nhập sẽ hiện thêm ô bắt buộc nhập đúng Mã ca thi do giáo viên/giám thị phát trong ca thi đó.
               </div>
-              <div style={{ marginTop: '10px', marginLeft: '28px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <div className="admin-setting-indent" style={{ marginTop: '10px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '13px', fontWeight: 700, color: '#334155' }}>Mã ca thi hiện tại:</span>
                 <input
                   type="text"

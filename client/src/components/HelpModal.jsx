@@ -24,30 +24,30 @@ export default function HelpModal({ onClose }) {
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '20px' }}>
-            <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: '120px' }}>
+            <div className="help-shortcut-row">
+              <div className="help-shortcut-keys">
                 <span className="key-badge" style={{ fontSize: '14px', padding: '4px 8px' }}>1</span>{' '}
                 <span className="key-badge" style={{ fontSize: '14px', padding: '4px 8px' }}>2</span>{' '}
                 <span className="key-badge" style={{ fontSize: '14px', padding: '4px 8px' }}>3</span>{' '}
                 <span className="key-badge" style={{ fontSize: '14px', padding: '4px 8px' }}>4</span>
               </div>
               <div style={{ fontSize: '14px', color: '#1e293b' }}>
-                <strong>Chọn hoặc bỏ chọn đáp án:</strong> Bấm phím số tương ứng với ý trả lời bạn chọn. Bấm lại cùng số sẽ hủy chọn đáp án đó.
+                <strong>Chọn hoặc bỏ chọn đáp án:</strong> Bấm phím số tương ứng với ý trả lời bạn chọn (hoặc chạm trực tiếp vào phương án trên điện thoại). Bấm lại cùng số sẽ hủy chọn đáp án đó.
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: '120px' }}>
+            <div className="help-shortcut-row">
+              <div className="help-shortcut-keys">
                 <span className="key-badge" style={{ fontSize: '14px', padding: '4px 8px' }}>↑</span>{' '}
                 <span className="key-badge" style={{ fontSize: '14px', padding: '4px 8px' }}>↓</span>
               </div>
               <div style={{ fontSize: '14px', color: '#1e293b' }}>
-                <strong>Chuyển câu hỏi:</strong> Phím mũi tên Lên (<kbd>↑</kbd>) để lùi về câu trước; Phím mũi tên Xuống (<kbd>↓</kbd>) hoặc phím <span className="key-badge">Enter</span> để chuyển sang câu tiếp theo.
+                <strong>Chuyển câu hỏi:</strong> Phím mũi tên Lên (<kbd>↑</kbd>) để lùi về câu trước; Phím mũi tên Xuống (<kbd>↓</kbd>) hoặc phím <span className="key-badge">Enter</span> để chuyển sang câu tiếp theo (trên điện thoại dùng thanh <strong>Câu trước / DS Câu / Câu sau</strong> ở dưới màn hình).
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: '120px' }}>
+            <div className="help-shortcut-row">
+              <div className="help-shortcut-keys">
                 <span className="key-badge" style={{ fontSize: '14px', padding: '4px 8px' }}>F11</span>
               </div>
               <div style={{ fontSize: '14px', color: '#1e293b' }}>

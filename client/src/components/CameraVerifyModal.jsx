@@ -197,28 +197,22 @@ export default function CameraVerifyModal({ candidateInfo, minFaceMatchScore = 7
       alignItems: 'center',
       justifyContent: 'center',
       zIndex: 1000,
-      padding: '16px'
+      padding: '10px'
     }}>
-      <div style={{
-        width: '100%',
-        maxWidth: '650px',
-        background: '#ffffff',
-        borderRadius: '10px',
-        boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
-        overflow: 'hidden',
-        border: '1px solid #cbd5e1'
-      }}>
+      <div className="camera-modal-box">
         {/* Header */}
         <div style={{
           background: 'linear-gradient(90deg, #002b5c 0%, #005090 100%)',
           color: '#ffffff',
-          padding: '14px 20px',
+          padding: '12px 16px',
           display: 'flex',
           justifyContent: 'space-between',
-          alignItems: 'center'
+          alignItems: 'center',
+          gap: '8px',
+          flexShrink: 0
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontWeight: 800, fontSize: '15px' }}>
-            <ShieldCheck size={20} color="#ffde59" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '14px', lineHeight: 1.3 }}>
+            <ShieldCheck size={20} color="#ffde59" style={{ flexShrink: 0 }} />
             <span>ĐỐI CHIẾU KHUÔN MẶT AI VỚI ẢNH BC1 (YÊU CẦU ≥ {minFaceMatchScore}%)</span>
           </div>
           <button
@@ -228,13 +222,13 @@ export default function CameraVerifyModal({ candidateInfo, minFaceMatchScore = 7
               stopQrTimers();
               onCancel();
             }}
-            style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex' }}
+            style={{ background: 'transparent', border: 'none', color: '#fff', cursor: 'pointer', display: 'flex', flexShrink: 0 }}
           >
             <X size={20} />
           </button>
         </div>
 
-        <div style={{ padding: '18px 24px' }}>
+        <div className="camera-modal-body">
           {/* Candidate Mini Bar */}
           <div style={{
             background: '#f8fafc',
@@ -479,12 +473,14 @@ export default function CameraVerifyModal({ candidateInfo, minFaceMatchScore = 7
                   background: '#dcfce7',
                   color: '#15803d',
                   border: '2px solid #16a34a',
-                  padding: '8px 18px',
-                  borderRadius: '24px',
+                  padding: '8px 14px',
+                  borderRadius: '16px',
                   fontWeight: 900,
-                  fontSize: '15px'
+                  fontSize: '13.5px',
+                  maxWidth: '100%',
+                  lineHeight: 1.35
                 }}>
-                  <CheckCircle size={20} />
+                  <CheckCircle size={20} style={{ flexShrink: 0 }} />
                   <span>XÁC THỰC THÀNH CÔNG — ĐỘ KHỚP: {matchResult.score}% (ĐẠT ≥ {matchResult.minScore}%)</span>
                 </div>
               ) : (
@@ -495,12 +491,14 @@ export default function CameraVerifyModal({ candidateInfo, minFaceMatchScore = 7
                   background: '#fee2e2',
                   color: '#b91c1c',
                   border: '2px solid #dc2626',
-                  padding: '8px 18px',
-                  borderRadius: '24px',
+                  padding: '8px 14px',
+                  borderRadius: '16px',
                   fontWeight: 900,
-                  fontSize: '15px'
+                  fontSize: '13.5px',
+                  maxWidth: '100%',
+                  lineHeight: 1.35
                 }}>
-                  <XCircle size={20} />
+                  <XCircle size={20} style={{ flexShrink: 0 }} />
                   <span>KHÔNG ĐƯỢC VÀO THI — ĐỘ KHỚP: {matchResult.score}% (YÊU CẦU ≥ {matchResult.minScore}%)</span>
                 </div>
               )}
@@ -534,33 +532,34 @@ export default function CameraVerifyModal({ candidateInfo, minFaceMatchScore = 7
               </div>
 
               {/* Side-by-side comparison: BC1 vs Captured */}
-              <div style={{ display: 'flex', gap: '20px', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap' }}>
                 <div>
-                  <div style={{ fontSize: '12px', fontWeight: 800, color: '#005090', marginBottom: '5px' }}>Ảnh hồ sơ gốc BC1</div>
-                  <div style={{ width: '118px', height: '150px', border: '2px solid #005090', borderRadius: '6px', overflow: 'hidden', background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#005090', marginBottom: '5px' }}>Ảnh hồ sơ gốc BC1</div>
+                  <div style={{ width: '104px', height: '132px', border: '2px solid #005090', borderRadius: '6px', overflow: 'hidden', background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto' }}>
                     {candidateInfo?.photo ? (
                       <img src={candidateInfo.photo} alt="BC1" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     ) : (
-                      <User size={44} color="#94a3b8" />
+                      <User size={40} color="#94a3b8" />
                     )}
                   </div>
                 </div>
 
-                <div style={{ fontSize: '26px', fontWeight: 900, color: matchResult.matched ? '#16a34a' : '#dc2626' }}>
+                <div style={{ fontSize: '24px', fontWeight: 900, color: matchResult.matched ? '#16a34a' : '#dc2626' }}>
                   {matchResult.matched ? '✔' : '✖'}
                 </div>
 
                 <div>
-                  <div style={{ fontSize: '12px', fontWeight: 800, color: matchResult.matched ? '#15803d' : '#dc2626', marginBottom: '5px' }}>
+                  <div style={{ fontSize: '11.5px', fontWeight: 800, color: matchResult.matched ? '#15803d' : '#dc2626', marginBottom: '5px' }}>
                     {verifyMethod === 'phone_qr' ? 'Ảnh chụp từ Điện thoại' : 'Ảnh chụp từ Webcam'}
                   </div>
                   <div style={{
-                    width: '150px',
-                    height: '150px',
+                    width: '128px',
+                    height: '132px',
                     border: `2px solid ${matchResult.matched ? '#16a34a' : '#dc2626'}`,
                     borderRadius: '6px',
                     overflow: 'hidden',
-                    background: '#0f172a'
+                    background: '#0f172a',
+                    margin: '0 auto'
                   }}>
                     <img src={capturedPhoto} alt="Xác thực" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   </div>
@@ -584,7 +583,7 @@ export default function CameraVerifyModal({ candidateInfo, minFaceMatchScore = 7
               )}
 
               {/* Actions */}
-              <div style={{ display: 'flex', gap: '12px', marginTop: '4px' }}>
+              <div style={{ display: 'flex', gap: '10px', marginTop: '4px', flexWrap: 'wrap', justifyContent: 'center', width: '100%' }}>
                 <button
                   type="button"
                   onClick={() => {

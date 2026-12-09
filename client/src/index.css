@@ -20,12 +20,18 @@
   padding: 0;
 }
 
+html, body {
+  overflow-x: hidden;
+  width: 100%;
+}
+
 body {
   font-family: var(--font-main);
   background-color: #e2e8f0;
   color: #1a202c;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button {
@@ -64,7 +70,9 @@ button {
   max-width: 100vw;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   min-height: 100vh;
+  min-height: 100dvh;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -608,6 +616,9 @@ button {
   border-radius: 8px;
   max-width: 600px;
   width: 100%;
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
   overflow: hidden;
   animation: modal-pop 0.2s ease-out;
@@ -627,10 +638,14 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-shrink: 0;
+  gap: 10px;
 }
 
 .modal-body {
   padding: 24px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .modal-footer {
@@ -640,4 +655,787 @@ button {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   RESPONSIVE COMPONENT LAYOUTS (Desktop Preserved + Mobile / Tablet Adapted)
+   ========================================================================== */
+
+/* Header Logo & Fullscreen Button */
+.gov-logo-wrap {
+  width: 50px;
+  height: 50px;
+  background: #ffffff;
+  border-radius: 50%;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  border: 2px solid #ffde59;
+  flex-shrink: 0;
+}
+
+.app-nav {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+}
+
+/* Login Screen (Authentic Windows Dialog on Desktop -> Clean Stack on Mobile) */
+.login-backdrop {
+  min-height: 88vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: #9ec4e4;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.login-banner-title {
+  font-size: 21px;
+  font-weight: 900;
+  color: #ffffff;
+  text-align: center;
+  letter-spacing: 0.6px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6);
+  margin: 4px 0 0 0;
+  text-transform: uppercase;
+}
+
+.login-body {
+  background: #fcfbee;
+  padding: 22px 28px 18px 28px;
+  font-size: 14px;
+  color: #000080;
+}
+
+.login-form-grid {
+  display: grid;
+  grid-template-columns: 115px 1fr 180px;
+  gap: 12px 14px;
+  align-items: center;
+}
+
+.login-span-full {
+  grid-column: 2 / 4;
+}
+
+.login-check-btn {
+  grid-column: 3 / 4;
+  grid-row: 2 / 4;
+  height: 100%;
+  min-height: 74px;
+  padding: 8px 12px;
+}
+
+.login-code-wrap {
+  grid-column: 2 / 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.login-code-input {
+  width: 260px;
+  max-width: 100%;
+}
+
+.login-error-msg {
+  margin: 10px 0 0 129px;
+  color: #d32f2f;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.login-candidate-box {
+  display: flex;
+  gap: 26px;
+  align-items: center;
+}
+
+.login-info-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.login-info-label {
+  width: 110px;
+  flex-shrink: 0;
+  font-weight: 800;
+  color: #000080;
+}
+
+.login-actions-bar {
+  background: #f0f0e0;
+  padding: 14px 20px;
+  border-top: 1px solid #d4d4c4;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+/* Official Cục Đường Bộ Exam Screen (Exact Desktop Layout + Mobile Exam UX) */
+.cuc-exam-root {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  background: #0080c0;
+  border: 4px solid #0080c0;
+  user-select: none;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.cuc-exam-main {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  padding: 6px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.cuc-exam-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.cuc-exam-left.is-two-col {
+  flex: 1 1 73%;
+}
+
+.cuc-exam-left.is-three-col {
+  flex: 1 1 67%;
+}
+
+.cuc-exam-qbox {
+  background: #ffffff;
+  border: 2px solid #003366;
+  border-radius: 4px;
+  flex: 1;
+  padding: 20px 26px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  min-height: 0;
+}
+
+.cuc-exam-qtext {
+  color: #990000;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.cuc-exam-qcontent {
+  display: flex;
+  flex: 1;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.cuc-exam-options {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cuc-exam-options.has-image {
+  flex: 1 1 58%;
+}
+
+.cuc-exam-option-row {
+  font-size: 17px;
+  line-height: 1.6;
+  color: #000000;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 0;
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.cuc-exam-mobile-badge {
+  display: none;
+}
+
+.cuc-exam-imgbox {
+  flex: 0 0 40%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.cuc-exam-imgbox img {
+  max-height: 260px;
+  max-width: 100%;
+  object-fit: contain;
+  cursor: zoom-in;
+  border-radius: 4px;
+}
+
+.cuc-exam-bottom-desktop {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.cuc-exam-right {
+  background: #ffffff;
+  border: 2px solid #003366;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  min-height: 0;
+}
+
+.cuc-exam-right.is-two-col {
+  flex: 0 0 27%;
+}
+
+.cuc-exam-right.is-three-col {
+  flex: 0 0 33%;
+}
+
+/* Mobile-only Exam Bars (Hidden on Desktop > 960px) */
+.cuc-mobile-topbar,
+.cuc-mobile-bottombar,
+.cuc-mobile-drawer-overlay {
+  display: none;
+}
+
+/* Result Modal Score Grid */
+.result-score-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 14px 10px;
+  border-bottom: 1px solid #e2e8f0;
+  gap: 8px;
+}
+
+/* Exam Review Topbar */
+.review-topbar {
+  background: #1e293b;
+  color: #ffffff;
+  padding: 12px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* Camera Verify Modal */
+.camera-modal-box {
+  width: 100%;
+  max-width: 650px;
+  max-height: 94dvh;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+}
+
+.camera-modal-body {
+  padding: 18px 24px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Study & Admin Containers */
+.study-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+  width: 100%;
+}
+
+.admin-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 20px;
+  width: 100%;
+}
+
+.admin-tabs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-course-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 10px;
+}
+
+.admin-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-setting-indent {
+  margin-left: 28px;
+}
+
+.help-shortcut-row {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.help-shortcut-keys {
+  min-width: 120px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   TABLET & MOBILE BREAKPOINT (<= 960px): Dedicated Mobile Exam Screen Mode
+   ========================================================================== */
+@media (max-width: 960px) {
+  .cuc-exam-root {
+    border-width: 0;
+  }
+
+  .cuc-exam-main {
+    padding: 8px;
+    gap: 0;
+  }
+
+  /* Hide rigid 2/3-col desktop right panel & desktop bottom panel on mobile/tablet */
+  .cuc-exam-right,
+  .cuc-exam-bottom-desktop {
+    display: none !important;
+  }
+
+  .cuc-exam-left,
+  .cuc-exam-left.is-two-col,
+  .cuc-exam-left.is-three-col {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  /* Show compact Mobile Top Exam Header */
+  .cuc-mobile-topbar {
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, #003366 0%, #002244 100%);
+    color: #ffffff;
+    padding: 8px 12px 6px;
+    gap: 6px;
+    flex-shrink: 0;
+    border-bottom: 2px solid #f5ba14;
+  }
+
+  .cuc-mobile-topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .cuc-mobile-progress-track {
+    height: 6px;
+    background: rgba(255, 255, 255, 0.22);
+    border-radius: 3px;
+    overflow: hidden;
+    width: 100%;
+  }
+
+  .cuc-mobile-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #fbbf24 0%, #22c55e 100%);
+    transition: width 0.2s ease;
+  }
+
+  /* Question Box adapted for Mobile Touch */
+  .cuc-exam-qbox {
+    padding: 14px 14px 18px;
+    border-width: 1px;
+    border-radius: 8px;
+  }
+
+  .cuc-exam-qtext {
+    font-size: 16.5px;
+    line-height: 1.48;
+    margin-bottom: 14px;
+  }
+
+  .cuc-exam-qcontent {
+    flex-direction: column-reverse;
+    gap: 14px;
+  }
+
+  .cuc-exam-options,
+  .cuc-exam-options.has-image {
+    flex: none;
+    width: 100%;
+    gap: 10px;
+  }
+
+  .cuc-exam-imgbox {
+    flex: none;
+    width: 100%;
+    padding: 8px;
+  }
+
+  .cuc-exam-imgbox img {
+    max-height: 210px;
+  }
+
+  /* Make answer options crisp touch cards with visible checkmark badge on mobile */
+  .cuc-exam-option-row {
+    font-size: 15px;
+    line-height: 1.48;
+    padding: 11px 12px;
+    background: #f8fafc;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    gap: 10px;
+    align-items: flex-start;
+    transition: background 0.15s, border-color 0.15s;
+  }
+
+  .cuc-exam-option-row.is-selected {
+    background: #eff6ff;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 1px #2563eb;
+  }
+
+  .cuc-exam-mobile-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1.5px solid #94a3b8;
+    background: #ffffff;
+    font-size: 13px;
+    font-weight: 900;
+    color: #334155;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .cuc-exam-option-row.is-selected .cuc-exam-mobile-badge {
+    background: #16a34a;
+    border-color: #16a34a;
+    color: #ffffff;
+  }
+
+  /* Show thumb-friendly Mobile Bottom Navigation Bar */
+  .cuc-mobile-bottombar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: #ffffff;
+    border-top: 2px solid #cbd5e1;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    flex-shrink: 0;
+  }
+
+  /* Mobile Question Palette Drawer */
+  .cuc-mobile-drawer-overlay {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.65);
+    z-index: 1500;
+    align-items: flex-end;
+    justify-content: center;
+    backdrop-filter: blur(2px);
+  }
+
+  .cuc-mobile-drawer {
+    width: 100%;
+    max-width: 640px;
+    max-height: 82dvh;
+    background: #ffffff;
+    border-top-left-radius: 14px;
+    border-top-right-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35);
+  }
+
+  .cuc-mobile-palette-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    padding: 12px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* ==========================================================================
+   MOBILE PHONES (<= 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+  .gov-banner {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .gov-banner-title {
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .gov-logo-wrap {
+    width: 38px;
+    height: 38px;
+  }
+
+  .gov-text {
+    min-width: 0;
+  }
+
+  .gov-text h1 {
+    font-size: 11px;
+    letter-spacing: 0.3px;
+    line-height: 1.25;
+  }
+
+  .gov-text h2 {
+    font-size: 13.5px;
+    line-height: 1.25;
+  }
+
+  .fullscreen-btn-label {
+    display: none;
+  }
+
+  .app-nav {
+    padding: 0 8px;
+  }
+
+  .nav-tab {
+    padding: 10px 12px;
+    font-size: 12.5px;
+    gap: 6px;
+  }
+
+  /* Login Screen stacked cleanly for mobile */
+  .login-backdrop {
+    min-height: calc(100dvh - 110px);
+    padding: 12px 10px;
+    align-items: flex-start;
+  }
+
+  .login-banner-title {
+    font-size: 16px;
+    letter-spacing: 0.3px;
+  }
+
+  .login-body {
+    padding: 14px 14px 12px;
+    font-size: 13.5px;
+  }
+
+  .login-form-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .login-span-full,
+  .login-code-wrap {
+    grid-column: auto;
+  }
+
+  .login-check-btn {
+    grid-column: auto;
+    grid-row: auto;
+    min-height: 46px;
+    width: 100%;
+    flex-direction: row !important;
+    gap: 6px;
+    margin-top: 4px;
+    padding: 10px 14px;
+  }
+
+  .login-code-input {
+    width: 100%;
+  }
+
+  .login-error-msg {
+    margin: 10px 0 0 0;
+  }
+
+  .login-candidate-box {
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .login-info-row {
+    width: 100%;
+    font-size: 13.5px;
+  }
+
+  .login-info-label {
+    width: 102px;
+  }
+
+  .login-actions-bar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .login-actions-bar button {
+    flex: 1 1 140px;
+    justify-content: center;
+    padding: 10px 12px !important;
+  }
+
+  .login-actions-bar button:first-child {
+    flex: 1 1 100%;
+  }
+
+  /* Study & Admin spacing */
+  .study-container,
+  .admin-container {
+    padding: 12px 10px;
+  }
+
+  .admin-setting-indent {
+    margin-left: 0;
+  }
+
+  /* Exam Review & Palette on mobile */
+  .exam-layout {
+    padding: 10px;
+    gap: 12px;
+  }
+
+  .question-header {
+    padding: 10px 12px;
+    font-size: 14px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .question-body {
+    padding: 14px;
+  }
+
+  .question-text {
+    font-size: 16px;
+    margin-bottom: 14px;
+  }
+
+  .answer-option {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+
+  .answer-text {
+    font-size: 14.5px;
+  }
+
+  .exam-nav-bar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .btn-nav {
+    padding: 8px 12px;
+    font-size: 13.5px;
+  }
+
+  .palette-grid {
+    grid-template-columns: repeat(3, 1fr);
+    padding: 10px;
+    max-height: 260px;
+  }
+
+  .review-topbar {
+    padding: 10px 12px;
+  }
+
+  /* Modals */
+  .modal-overlay {
+    padding: 10px;
+  }
+
+  .modal-header {
+    padding: 12px 14px;
+    font-size: 14.5px;
+  }
+
+  .modal-body {
+    padding: 14px;
+  }
+
+  .modal-footer {
+    padding: 12px 14px;
+    flex-wrap: wrap;
+  }
+
+  .camera-modal-body {
+    padding: 14px;
+  }
+}
+
+/* ==========================================================================
+   SMALL PHONES (<= 520px)
+   ========================================================================== */
+@media (max-width: 520px) {
+  .result-score-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px 8px;
+  }
+
+  .modal-footer > button {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .help-shortcut-row {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .help-shortcut-keys {
+    min-width: auto;
+  }
+
+  .cuc-mobile-palette-grid {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    padding: 10px;
+  }
 }

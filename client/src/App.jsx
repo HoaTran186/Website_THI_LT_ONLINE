@@ -301,7 +301,7 @@ export default function App() {
       )}
 
       {currentTab === 'critical' && (
-        <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '20px', width: '100%' }}>
+        <div className="study-container">
           <div style={{
             background: '#fef2f2',
             border: '2px solid #ef4444',

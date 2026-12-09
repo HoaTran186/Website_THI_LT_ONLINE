@@ -46,15 +46,15 @@ export default function AdminLoginModal({ onClose, onLoginSuccess, standalone = 
       padding: '16px'
     }}>
       {standalone && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '20px', color: '#ffffff' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '20px', color: '#ffffff', maxWidth: '420px', width: '100%' }}>
           <img
             src="/logo-songtien.png"
             alt="Logo Sông Tiền"
-            style={{ width: '46px', height: '46px', background: '#fff', borderRadius: '50%', padding: '2px', objectFit: 'contain' }}
+            style={{ width: '44px', height: '44px', background: '#fff', borderRadius: '50%', padding: '2px', objectFit: 'contain', flexShrink: 0 }}
           />
-          <div>
-            <div style={{ fontSize: '13px', fontWeight: 700, opacity: 0.9 }}>TRUNG TÂM GDNN ĐÀO TẠO & SÁT HẠCH LÁI XE SÔNG TIỀN</div>
-            <div style={{ fontSize: '17px', fontWeight: 900, color: '#ffde59' }}>CỔNG QUẢN TRỊ HỆ THỐNG</div>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: '12px', fontWeight: 700, opacity: 0.9, lineHeight: 1.3 }}>TRUNG TÂM GDNN ĐÀO TẠO &amp; SÁT HẠCH LÁI XE SÔNG TIỀN</div>
+            <div style={{ fontSize: '16px', fontWeight: 900, color: '#ffde59', lineHeight: 1.3 }}>CỔNG QUẢN TRỊ HỆ THỐNG</div>
           </div>
         </div>
       )}

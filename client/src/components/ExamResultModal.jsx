@@ -35,21 +35,21 @@ export default function ExamResultModal({ result, onReview, onRetry }) {
           <div style={{ marginBottom: '20px' }}>
             {passed ? (
               <div>
-                <CheckCircle size={76} color="#16a34a" style={{ margin: '0 auto 10px' }} />
-                <h2 style={{ fontSize: '32px', color: '#16a34a', fontWeight: 900, letterSpacing: '1px' }}>
+                <CheckCircle size={64} color="#16a34a" style={{ margin: '0 auto 8px' }} />
+                <h2 style={{ fontSize: 'clamp(22px, 6vw, 32px)', color: '#16a34a', fontWeight: 900, letterSpacing: '0.5px' }}>
                   KẾT QUẢ: ĐẠT
                 </h2>
-                <p style={{ color: '#475569', fontSize: '15px', fontWeight: 500 }}>
+                <p style={{ color: '#475569', fontSize: '14px', fontWeight: 500, marginTop: '4px' }}>
                   Chúc mừng bạn đã hoàn thành bài thi đạt tiêu chuẩn của Cục Đường Bộ Việt Nam!
                 </p>
               </div>
             ) : (
               <div>
-                <XCircle size={76} color="#dc2626" style={{ margin: '0 auto 10px' }} />
-                <h2 style={{ fontSize: '32px', color: '#dc2626', fontWeight: 900, letterSpacing: '1px' }}>
+                <XCircle size={64} color="#dc2626" style={{ margin: '0 auto 8px' }} />
+                <h2 style={{ fontSize: 'clamp(22px, 6vw, 32px)', color: '#dc2626', fontWeight: 900, letterSpacing: '0.5px' }}>
                   KẾT QUẢ: KHÔNG ĐẠT
                 </h2>
-                <p style={{ color: '#475569', fontSize: '15px', fontWeight: 500 }}>
+                <p style={{ color: '#475569', fontSize: '14px', fontWeight: 500, marginTop: '4px' }}>
                   Bạn chưa vượt qua bài sát hạch lần này. Hãy ôn luyện thêm các phần chưa đạt!
                 </p>
               </div>
@@ -89,7 +89,7 @@ export default function ExamResultModal({ result, onReview, onRetry }) {
             overflow: 'hidden',
             marginBottom: '20px'
           }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', padding: '14px 10px', borderBottom: '1px solid #e2e8f0' }}>
+            <div className="result-score-grid">
               <div>
                 <div style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>TỔNG CÂU HỎI</div>
                 <div style={{ fontSize: '22px', fontWeight: 900, color: '#0f172a' }}>{totalQuestions}</div>
