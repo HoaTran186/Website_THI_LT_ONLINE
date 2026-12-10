@@ -182,10 +182,11 @@ const activeExamCleanupTimer = setInterval(() => {
 }, 15 * 60 * 1000);
 if (activeExamCleanupTimer.unref) activeExamCleanupTimer.unref();
 
-// Helper to compute duplicate device warnings across examHistory
+// Helper to compute duplicate device warnings across official examHistory
 function computeDeviceCccdMap() {
   const map = {};
   examHistory.forEach(r => {
+    if ((r.examMode || 'exam') !== 'exam') return;
     if (!r.deviceId || !r.cccd) return;
     if (!map[r.deviceId]) map[r.deviceId] = new Set();
     map[r.deviceId].add(r.cccd);
@@ -673,10 +674,11 @@ app.get('/api/exam/session-check/:cccd/:examSessionId', pollingLimiter, (req, re
   res.json({ valid: true });
 });
 
-// GET /api/admin/results - Get all student exam submissions (Admin only)
+// GET /api/admin/results - Get all official exam submissions (Admin only; excludes practice attempts)
 app.get('/api/admin/results', requireAdmin, (req, res) => {
   const deviceMap = computeDeviceCccdMap();
-  const summaries = examHistory.map(({ details, snapshots, ...summary }) => {
+  const officialExams = examHistory.filter(r => (r.examMode || 'exam') === 'exam');
+  const summaries = officialExams.map(({ details, snapshots, ...summary }) => {
     const otherCccds = summary.deviceId && deviceMap[summary.deviceId]
       ? [...deviceMap[summary.deviceId]].filter(c => c !== summary.cccd)
       : [];
@@ -1051,10 +1053,10 @@ app.post('/api/exam/submit', examSubmitLimiter, async (req, res) => {
 
   const studentFromMap = cccd ? studentsMap[String(cccd).trim()] : null;
   const cleanCccd = cccd || studentFromMap?.cccd || '';
-  const resolvedCourse = course || studentFromMap?.course || 'THI KẾT THÚC MÔN LÝ THUYẾT';
+  const resolvedCourse = studentFromMap?.course || course || 'THI KẾT THÚC MÔN LÝ THUYẾT';
   const examMode = getCourseMode(resolvedCourse);
-  const prevAttempts = cleanCccd
-    ? examHistory.filter(r => r.cccd === cleanCccd && (r.examMode || 'exam') === examMode).length
+  const prevAttempts = cleanCccd && examMode === 'exam'
+    ? examHistory.filter(r => r.cccd === cleanCccd && (r.examMode || 'exam') === 'exam').length
     : 0;
 
   // Clear active exam session on submit
@@ -1116,12 +1118,15 @@ app.post('/api/exam/submit', examSubmitLimiter, async (req, res) => {
     details
   };
 
-  // Save exam attempt to history (newest first)
-  examHistory.unshift(record);
-  try {
-    await persistInsertExamRecord(record, examHistory);
-  } catch (err) {
-    console.error('Error persisting exam submission:', err);
+  // Save ONLY official 'exam' submissions to system/database & Admin portal.
+  // Practice mode submissions are NOT stored, but full graded result is still returned so the student can review immediately.
+  if (examMode === 'exam') {
+    examHistory.unshift(record);
+    try {
+      await persistInsertExamRecord(record, examHistory);
+    } catch (err) {
+      console.error('Error persisting exam submission:', err);
+    }
   }
 
   res.json(record);

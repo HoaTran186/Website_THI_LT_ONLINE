@@ -932,8 +932,8 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
                   BẬT / TẮT CHẾ ĐỘ THI &amp; LUYỆN TẬP CHO TỪNG KHÓA HỌC
                 </h3>
                 <p style={{ fontSize: '12.5px', color: '#475569', marginTop: '3px' }}>
-                  • <strong>Luyện tập:</strong> Học viên vào làm bài ngay, <strong>không cần xác thực khuôn mặt</strong>, <strong>không xuất PDF</strong>.<br />
-                  • <strong>Thi chính thức:</strong> Bắt buộc <strong>xác thực khuôn mặt AI ≥ {settings.minFaceMatchScore || 70}%</strong>, áp dụng chống gian lận và cho phép Admin <strong>xuất Biên bản PDF</strong>.
+                  • <strong>Luyện tập:</strong> Học viên vào làm bài và xem lại kết quả ngay sau khi nộp, <strong>không cần xác thực khuôn mặt</strong>, <strong>không lưu bài trên hệ thống/Admin</strong>, <strong>không xuất PDF</strong>.<br />
+                  • <strong>Thi chính thức:</strong> Bắt buộc <strong>xác thực khuôn mặt AI ≥ {settings.minFaceMatchScore || 70}%</strong>, áp dụng chống gian lận, <strong>lưu bài làm trên trang Admin</strong> và cho phép <strong>xuất Biên bản PDF</strong>.
                 </p>
               </div>
               <div className="admin-course-grid">
@@ -1228,16 +1228,6 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
               </div>
 
               <select
-                value={resMode}
-                onChange={(e) => setResMode(e.target.value)}
-                style={{ padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13.5px', fontWeight: 600 }}
-              >
-                <option value="ALL">Tất cả chế độ</option>
-                <option value="exam">📝 Chỉ bài Thi chính thức</option>
-                <option value="practice">📘 Chỉ bài Luyện tập</option>
-              </select>
-
-              <select
                 value={resStatus}
                 onChange={(e) => setResStatus(e.target.value)}
                 style={{ padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13.5px', fontWeight: 600 }}
@@ -1277,7 +1267,7 @@ export default function AdminScreen({ adminToken, onAdminLogout, onOpenImageModa
 
           {filteredResults.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b', fontWeight: 600 }}>
-              Chưa có bài làm nào được ghi nhận. Khi học viên nộp bài thi, kết quả sẽ tự động lưu tại đây.
+              Chưa có bài thi chính thức nào được ghi nhận. Khi học viên thuộc khóa ở chế độ <strong>Thi</strong> nộp bài, kết quả sẽ tự động lưu tại đây (bài ở chế độ Luyện tập không lưu lên hệ thống).
             </div>
           ) : (
             <div className="admin-table-wrap">
